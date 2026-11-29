@@ -111,7 +111,7 @@ async function buildSyncPlan(source, target, deleteExtra) {
     try {
       srcNames = await fs.readdir(srcDir);
     } catch (err) {
-      errors.push({ rel: rel || '.', message: err.message });
+      errors.push({ rel: rel || '.', message: err.message, isDir: true });
       return;
     }
     let dstNames = [];
@@ -217,7 +217,7 @@ function registerSyncIpc() {
         try {
           await runSyncAction(action, plan.source, plan.target);
         } catch (err) {
-          errors.push({ rel: action.rel, message: err.message });
+          errors.push({ rel: action.rel, message: err.message, isDir: action.isDir });
         }
         done++;
       }

@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Files now show an icon for their type instead of the same blank page: documents, spreadsheets,
+  code, archives, images, audio, video, fonts, keys, databases and others each get their own glyph
+  and colour, picked from the extension, with names like `Makefile`, `LICENSE` and `.gitignore`
+  recognised too. Unknown types keep the plain page icon. The list of changes in the Sync dialog
+  shows the same icons beside each path.
+
 ## [0.7.0] - 2026-11-29
 
 ### Added

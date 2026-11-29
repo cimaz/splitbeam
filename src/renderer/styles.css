@@ -11,6 +11,34 @@
   --selected: #f2c94c;
   --folder: #7fb3ff;
   --danger: #e5534b;
+
+  /* File type icons, see fileicons.js */
+  --icon-file: #8a8d98;
+  --icon-text: #9aa0ad;
+  --icon-doc: #4f8cff;
+  --icon-pdf: #e5534b;
+  --icon-sheet: #3fb950;
+  --icon-slides: #e8833a;
+  --icon-book: #9a7bd0;
+  --icon-award: #c9a227;
+  --icon-code: #e5c07b;
+  --icon-markup: #e06c75;
+  --icon-shell: #98c379;
+  --icon-style: #56b6c2;
+  --icon-data: #d19a66;
+  --icon-config: #9aa0ad;
+  --icon-git: #f0803c;
+  --icon-db: #61afef;
+  --icon-image: #c678dd;
+  --icon-vector: #d070b8;
+  --icon-audio: #4ec9a0;
+  --icon-video: #ff7ab2;
+  --icon-font: #b48ead;
+  --icon-archive: #d4a657;
+  --icon-package: #c08a4a;
+  --icon-binary: #8a8d98;
+  --icon-disc: #7fb3ff;
+  --icon-key: #f2c94c;
   color-scheme: dark;
 }
 
@@ -27,6 +55,33 @@
     --cursor-inactive: #e6e8ee;
     --selected: #b7791f;
     --folder: #2f6fe8;
+
+    --icon-file: #6b6f7b;
+    --icon-text: #6b6f7b;
+    --icon-doc: #2f6fe8;
+    --icon-pdf: #c7342c;
+    --icon-sheet: #1a7f37;
+    --icon-slides: #c2600f;
+    --icon-book: #6d4bb0;
+    --icon-award: #8a6d1a;
+    --icon-code: #a8750a;
+    --icon-markup: #c0392b;
+    --icon-shell: #4a7c23;
+    --icon-style: #1b7f8c;
+    --icon-data: #a8621b;
+    --icon-config: #6b6f7b;
+    --icon-git: #d35400;
+    --icon-db: #1f6feb;
+    --icon-image: #8e44ad;
+    --icon-vector: #a32d8c;
+    --icon-audio: #11866a;
+    --icon-video: #c2185b;
+    --icon-font: #8a5a9e;
+    --icon-archive: #a07314;
+    --icon-package: #8a5a20;
+    --icon-binary: #6b6f7b;
+    --icon-disc: #2f6fe8;
+    --icon-key: #9a7b00;
     color-scheme: light;
   }
 }
@@ -357,6 +412,118 @@ button {
   height: 16px;
 }
 
+/* A file's icon keeps its type's colour wherever it is shown, so the cursor
+   and selection are marked by the row's text alone. */
+
+.icon-folder {
+  color: var(--folder);
+}
+
+.icon-file {
+  color: var(--icon-file);
+}
+
+.icon-text {
+  color: var(--icon-text);
+}
+
+.icon-doc {
+  color: var(--icon-doc);
+}
+
+.icon-pdf {
+  color: var(--icon-pdf);
+}
+
+.icon-sheet {
+  color: var(--icon-sheet);
+}
+
+.icon-slides {
+  color: var(--icon-slides);
+}
+
+.icon-book {
+  color: var(--icon-book);
+}
+
+.icon-award {
+  color: var(--icon-award);
+}
+
+.icon-code {
+  color: var(--icon-code);
+}
+
+.icon-markup {
+  color: var(--icon-markup);
+}
+
+.icon-shell {
+  color: var(--icon-shell);
+}
+
+.icon-style {
+  color: var(--icon-style);
+}
+
+.icon-data {
+  color: var(--icon-data);
+}
+
+.icon-config {
+  color: var(--icon-config);
+}
+
+.icon-git {
+  color: var(--icon-git);
+}
+
+.icon-db {
+  color: var(--icon-db);
+}
+
+.icon-image {
+  color: var(--icon-image);
+}
+
+.icon-vector {
+  color: var(--icon-vector);
+}
+
+.icon-audio {
+  color: var(--icon-audio);
+}
+
+.icon-video {
+  color: var(--icon-video);
+}
+
+.icon-font {
+  color: var(--icon-font);
+}
+
+.icon-archive {
+  color: var(--icon-archive);
+}
+
+.icon-package {
+  color: var(--icon-package);
+}
+
+.icon-binary {
+  color: var(--icon-binary);
+}
+
+.icon-disc {
+  color: var(--icon-disc);
+}
+
+.icon-key {
+  color: var(--icon-key);
+}
+
+
 .status {
   padding: 4px 10px;
   border-top: 1px solid var(--border);
@@ -559,9 +726,22 @@ dialog::backdrop {
 
 .sync-plan li {
   display: grid;
-  grid-template-columns: 64px 1fr auto;
+  grid-template-columns: 64px 16px 1fr auto;
   gap: 8px;
   padding: 2px 10px;
+  /* long paths wrap, so the icon stays on the first line rather than centring */
+  align-items: start;
+}
+
+.sync-plan .kind {
+  display: flex;
+  align-items: center;
+  height: 16px;
+}
+
+.sync-plan .kind .icon {
+  width: 14px;
+  height: 14px;
 }
 
 .sync-plan .rel {

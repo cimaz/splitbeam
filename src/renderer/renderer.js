@@ -5,9 +5,7 @@ const STORAGE_KEY = 'splitbeam.state';
 const ROW_HEIGHT = 24;
 
 const ICON_FOLDER =
-  '<svg class="icon" viewBox="0 0 16 16" fill="currentColor"><path d="M1.5 3A1.5 1.5 0 0 1 3 1.5h3.1l1.6 1.8H13A1.5 1.5 0 0 1 14.5 4.8v7.7A1.5 1.5 0 0 1 13 14H3a1.5 1.5 0 0 1-1.5-1.5z"/></svg>';
-const ICON_FILE =
-  '<svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M4 1.5h5.5L13 5v9.5H4z"/><path d="M9.5 1.5V5H13"/></svg>';
+  '<svg class="icon icon-folder" viewBox="0 0 16 16" fill="currentColor"><path d="M1.5 3A1.5 1.5 0 0 1 3 1.5h3.1l1.6 1.8H13A1.5 1.5 0 0 1 14.5 4.8v7.7A1.5 1.5 0 0 1 13 14H3a1.5 1.5 0 0 1-1.5-1.5z"/></svg>';
 const ICON_UP =
   '<svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 13V3M3.5 7.5 8 3l4.5 4.5"/></svg>';
 
@@ -396,7 +394,7 @@ class Pane {
 
       const name = document.createElement('span');
       name.className = 'name';
-      name.innerHTML = entry.isParent ? ICON_UP : entry.isDir ? ICON_FOLDER : ICON_FILE;
+      name.innerHTML = entry.isParent ? ICON_UP : entry.isDir ? ICON_FOLDER : fileIcon(entry.name);
       const label = document.createElement('span');
       label.textContent = entry.name;
       name.append(label);
@@ -1493,15 +1491,20 @@ async function compareSync() {
   }
 }
 
-function syncListItem(cls, badge, rel, meta = '') {
+function syncListItem(cls, badge, rel, meta = '', isDir = false) {
   const li = document.createElement('li');
   li.className = cls;
-  for (const [className, text] of [['badge', badge], ['rel', rel], ['meta', meta]]) {
-    const span = document.createElement('span');
-    span.className = className;
-    span.textContent = text;
-    li.append(span);
-  }
+  const span = (className, text) => {
+    const el = document.createElement('span');
+    el.className = className;
+    el.textContent = text;
+    return el;
+  };
+  const icon = span('kind', '');
+  // `rel` is a relative path, so the icon follows its last segment
+  icon.innerHTML = isDir ? ICON_FOLDER : fileIcon(basename(rel));
+  // in the order of the grid columns in .sync-plan li
+  li.append(span('badge', badge), icon, span('rel', rel), span('meta', meta));
   return li;
 }
 
@@ -1518,11 +1521,11 @@ function renderSyncPlan({ actions, errors, unchanged }) {
   setSyncSummary(actions.length ? parts.join('  ·  ') : `Already in sync — ${parts.join('  ·  ')}`);
 
   const frag = document.createDocumentFragment();
-  for (const e of errors) frag.append(syncListItem('error', 'error', e.rel, e.message));
+  for (const e of errors) frag.append(syncListItem('error', 'error', e.rel, e.message, e.isDir));
   for (const a of actions.slice(0, SYNC_LIST_LIMIT)) {
     const name = a.isDir ? a.rel + sep : a.rel;
     const meta = [a.isDir ? 'folder' : formatSize(a.size), a.targetNewer ? 'target is newer' : ''].filter(Boolean).join(', ');
-    frag.append(syncListItem(a.type, SYNC_LABELS[a.type], name, meta));
+    frag.append(syncListItem(a.type, SYNC_LABELS[a.type], name, meta, a.isDir));
   }
   if (actions.length > SYNC_LIST_LIMIT) {
     const more = document.createElement('li');
@@ -1562,7 +1565,9 @@ async function runSync() {
     const ok = result.done - result.errors.length;
     const head = result.cancelled ? `Cancelled after ${result.done} of ${result.total} items` : `Synced ${ok} of ${result.total} items`;
     setSyncSummary(result.errors.length ? `${head} — ${result.errors.length} failed` : head, result.errors.length > 0);
-    syncPlanList.replaceChildren(...result.errors.map((e) => syncListItem('error', 'error', e.rel, e.message)));
+    syncPlanList.replaceChildren(
+      ...result.errors.map((e) => syncListItem('error', 'error', e.rel, e.message, e.isDir))
+    );
   }
   syncRunBtn.hidden = true;
   syncCancelBtn.textContent = 'Close';

@@ -95,6 +95,13 @@ in any direction (local ↔ server, server ↔ server). Opening a remote file do
 no trash, so deleting on a server is permanent. The first connection shows the server's fingerprint to confirm; if
 it later changes, SplitBeam warns before connecting. Sync is for local folders only.
 
+Each file carries an icon for its type — document, spreadsheet, code, archive, image, audio, video,
+font, key, database and so on — worked out from its extension, or from the name for files like
+`Makefile`, `LICENSE` and `.gitignore`. Files of a type SplitBeam does not know keep a plain page icon.
+The same icons appear beside each path in the Sync dialog's list of changes.
+The types and their colours live in [src/renderer/fileicons.js](src/renderer/fileicons.js) and the
+`--icon-*` variables in [src/renderer/styles.css](src/renderer/styles.css).
+
 Drag items onto the other pane to copy them; hold Shift while dropping to move.
 Favorites, pane locations, sorting and the hidden-files setting are remembered between sessions.
 
