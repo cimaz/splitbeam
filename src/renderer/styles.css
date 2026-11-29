@@ -778,3 +778,76 @@ dialog::backdrop {
 .side-list li.flash {
   animation: flash 1.2s ease-in-out;
 }
+
+/* Open with: application picker */
+.openwith-dialog {
+  width: min(480px, calc(100vw - 32px));
+}
+
+.openwith-dialog h2 {
+  margin: 0 0 12px;
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+
+.ow-filter {
+  width: 100%;
+  margin-bottom: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+
+.ow-filter:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.ow-list {
+  height: 300px;
+  margin: 0 0 12px;
+  padding: 4px 0;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+}
+
+.ow-list li {
+  padding: 4px 10px;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ow-list li.heading {
+  padding-top: 8px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  cursor: default;
+}
+
+.ow-list li.app:hover {
+  background: var(--cursor-inactive);
+}
+
+.ow-list li.app.chosen {
+  background: var(--cursor);
+}
+
+.ow-list li.none {
+  color: var(--muted);
+  cursor: default;
+}
+
+.ow-spacer {
+  flex: 1;
+}

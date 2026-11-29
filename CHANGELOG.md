@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- "Open with" in the right-click menu of files: the applications registered for the file's type (the
+  default first), and "Other application…" with every installed application, a search box and
+  "Browse for a program". On Windows it opens the system's own Open with dialog. Files on SFTP servers
+  are downloaded to a temporary copy first.
+
 ## [0.6.1] - 2026-10-26
 
 ### Added

@@ -958,6 +958,143 @@ networkList.addEventListener('contextmenu', async (e) => {
   else if (choice === 'remove') removeServer(conn);
 });
 
+// ---------- open with ----------
+
+/** "Open with" submenu: matching applications (default first), then Other application. */
+function openWithMenu(info) {
+  if (info.native) return { id: 'ow-native', label: 'Open with\u2026' };
+  const apps = info.apps.map((app, i) => ({ id: `ow:${i}`, label: app.isDefault ? `${app.name} (default)` : app.name }));
+  return {
+    label: 'Open with',
+    submenu: [...apps, ...(apps.length ? [SEPARATOR] : []), { id: 'ow-other', label: 'Other application\u2026' }],
+  };
+}
+
+async function launchWith(pane, entry, appId, appName) {
+  if (isRemotePath(entry.path)) pane.setStatus(`Downloading ${entry.name}\u2026`);
+  try {
+    await api.openWithLaunch(entry.path, appId);
+    pane.updateStatus();
+  } catch (err) {
+    pane.updateStatus();
+    alertError(`Couldn't open "${entry.name}" with ${appName}:\n\n${cleanError(err)}`);
+  }
+}
+
+async function openWithNative(pane, entry) {
+  try {
+    await api.openWithNative(entry.path);
+  } catch (err) {
+    alertError(cleanError(err));
+  }
+}
+
+const owDialog = document.getElementById('openwith-dialog');
+const owFilter = owDialog.querySelector('.ow-filter');
+const owList = owDialog.querySelector('.ow-list');
+
+/** "Other application": every installed application, searchable, plus browsing for any program. */
+async function pickApplication(pane, entry, recommended) {
+  const all = await api.openWithAll().catch(() => []);
+  const recommendedIds = new Set(recommended.map((a) => a.id));
+  const others = all.filter((a) => !recommendedIds.has(a.id));
+  let chosen = null;
+
+  owDialog.querySelector('.ow-title').textContent = `Open "${entry.name}" with`;
+  owFilter.value = '';
+
+  const visibleApps = () => [...owList.querySelectorAll('li.app')];
+  const choose = (li) => {
+    for (const el of visibleApps()) el.classList.toggle('chosen', el === li);
+    chosen = li ? { id: li.dataset.id, name: li.textContent } : null;
+    if (li) li.scrollIntoView({ block: 'nearest' });
+    owDialog.querySelector('.ow-open').disabled = !chosen;
+  };
+  const render = () => {
+    const q = owFilter.value.trim().toLowerCase();
+    const match = (a) => !q || a.name.toLowerCase().includes(q);
+    const frag = document.createDocumentFragment();
+    const section = (title, apps) => {
+      const shown = apps.filter(match);
+      if (!shown.length) return;
+      const h = document.createElement('li');
+      h.className = 'heading';
+      h.textContent = title;
+      frag.append(h);
+      for (const a of shown) {
+        const li = document.createElement('li');
+        li.className = 'app';
+        li.dataset.id = a.id;
+        li.textContent = a.name;
+        frag.append(li);
+      }
+    };
+    section('Recommended', recommended);
+    section(recommended.length ? 'Other applications' : 'Applications', others);
+    if (!frag.childNodes.length) {
+      const li = document.createElement('li');
+      li.className = 'none';
+      li.textContent = q ? 'No application matches.' : 'No applications found. Use "Browse for a program".';
+      frag.append(li);
+    }
+    owList.replaceChildren(frag);
+    choose(owList.querySelector('li.app'));
+  };
+
+  return new Promise((resolve) => {
+    const finish = async (action) => {
+      owDialog.close();
+      if (action === 'open' && chosen) await launchWith(pane, entry, chosen.id, chosen.name);
+      if (action === 'browse') {
+        const program = await api.pickProgram();
+        if (program) {
+          try {
+            await api.openWithProgram(entry.path, program);
+          } catch (err) {
+            alertError(`Couldn't open "${entry.name}" with ${program}:\n\n${cleanError(err)}`);
+          }
+        }
+      }
+      if (activePane) activePane.list.focus();
+      resolve();
+    };
+    owDialog.querySelector('.ow-open').onclick = () => finish('open');
+    owDialog.querySelector('.ow-cancel').onclick = () => finish(null);
+    owDialog.querySelector('.ow-browse').onclick = () => finish('browse');
+    owDialog.oncancel = (e) => {
+      e.preventDefault();
+      finish(null);
+    };
+    owList.onclick = (e) => {
+      const li = e.target.closest('li.app');
+      if (li) choose(li);
+    };
+    owList.ondblclick = (e) => {
+      const li = e.target.closest('li.app');
+      if (li) {
+        choose(li);
+        finish('open');
+      }
+    };
+    owFilter.oninput = render;
+    owFilter.onkeydown = (e) => {
+      const apps = visibleApps();
+      const i = apps.findIndex((li) => li.classList.contains('chosen'));
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        const next = apps[Math.max(0, Math.min(apps.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))];
+        if (next) choose(next);
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        if (chosen) finish('open');
+      }
+    };
+    render();
+    owDialog.showModal();
+    owFilter.focus();
+  });
+}
+
 // ---------- context menus ----------
 
 const SEPARATOR = { type: 'separator' };
@@ -985,9 +1122,11 @@ async function showItemMenu(pane, entry, pos) {
   const remote = isRemotePath(entry.path);
   const archives = targets.filter((p) => ARCHIVE_RE.test(basename(p)));
   const isArchive = !entry.isDir && ARCHIVE_RE.test(entry.name);
+  const openWith = entry.isDir ? null : await api.openWithList(entry.path).catch(() => ({ apps: [] }));
   const choice = await api.popupMenu(
     [
       { id: 'open', label: entry.isDir ? 'Open' : 'Open with default app', accelerator: 'Enter' },
+      openWith && openWithMenu(openWith),
       isArchive && {
         id: 'extract',
         label: archives.length > 1 ? `Extract ${archives.length} archives here` : 'Extract here',
@@ -1015,9 +1154,17 @@ async function showItemMenu(pane, entry, pos) {
     pos
   );
 
+  if (typeof choice === 'string' && choice.startsWith('ow:')) {
+    const app = openWith.apps[Number(choice.slice(3))];
+    return launchWith(pane, entry, app.id, app.name);
+  }
   switch (choice) {
     case 'open':
       return pane.openEntry(entry);
+    case 'ow-other':
+      return pickApplication(pane, entry, openWith.apps);
+    case 'ow-native':
+      return openWithNative(pane, entry);
     case 'extract':
       return extractHere(pane, archives.length ? archives : [entry.path]);
     case 'openOther':

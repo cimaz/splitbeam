@@ -5,6 +5,7 @@ const os = require('os');
 const childProcess = require('child_process');
 const remote = require('./sftp');
 const archive = require('./archive');
+const openWith = require('./openwith');
 
 if (process.argv.includes('--version')) {
   console.log(`${app.getName()} ${app.getVersion()}`);
@@ -489,6 +490,27 @@ function registerIpc() {
     const err = await shell.openPath(local);
     if (err) throw new Error(err);
   });
+  // Open with: remote files are downloaded to a temporary copy first, as for a double-click
+  const localCopy = (file) => (remote.isRemote(file) ? remote.downloadToTemp(file) : file);
+  ipcMain.handle('openwith:list', (_e, file) => {
+    if (process.platform === 'win32') return { native: true };
+    if (process.platform !== 'linux') return { apps: [] };
+    return openWith.appsFor(file, { local: !remote.isRemote(file) });
+  });
+  ipcMain.handle('openwith:all', () => (process.platform === 'linux' ? openWith.allApps() : []));
+  ipcMain.handle('openwith:launch', async (_e, file, appId) => openWith.launchApp(appId, await localCopy(file), terminalEnv()));
+  ipcMain.handle('openwith:launchProgram', async (_e, file, program) =>
+    openWith.launchProgram(program, await localCopy(file), terminalEnv())
+  );
+  ipcMain.handle('openwith:native', async (_e, file) => openWith.nativeDialog(await localCopy(file)));
+  ipcMain.handle('openwith:pickProgram', async (e) => {
+    const { canceled, filePaths } = await dialog.showOpenDialog(BrowserWindow.fromWebContents(e.sender), {
+      title: 'Choose a program',
+      defaultPath: { win32: process.env.ProgramFiles, darwin: '/Applications' }[process.platform] || '/usr/bin',
+      properties: ['openFile'],
+    });
+    return canceled ? null : filePaths[0];
+  });
   ipcMain.handle('archive:extractHere', (_e, file) => {
     if (remote.isRemote(file)) throw new Error('Not available for network locations');
     return archive.extractHere(file);
@@ -510,24 +532,28 @@ function registerIpc() {
   });
   ipcMain.handle('clipboard:writeText', (_e, text) => clipboard.writeText(text));
 
-  // Shows a native context menu built from [{ id, label, enabled, accelerator } | { type: 'separator' }]
+  // Shows a native context menu built from [{ id, label, enabled, accelerator } | { label, submenu: [...] } |
+  // { type: 'separator' }]
   // at the mouse (or at `pos` = { x, y }) and resolves with the chosen item's id, or null if dismissed.
   ipcMain.handle(
     'menu:popup',
     (e, items, pos) =>
       new Promise((resolve) => {
-        const template = items.map((item) =>
-          item.type === 'separator'
-            ? { type: 'separator' }
-            : {
-                label: item.label,
-                enabled: item.enabled !== false,
-                accelerator: item.accelerator,
-                registerAccelerator: false, // display only; the renderer handles the keys
-                click: () => resolve(item.id),
-              }
-        );
-        Menu.buildFromTemplate(template).popup({
+        const toTemplate = (list) =>
+          list.map((item) =>
+            item.type === 'separator'
+              ? { type: 'separator' }
+              : item.submenu
+                ? { label: item.label, enabled: item.enabled !== false, submenu: toTemplate(item.submenu) }
+                : {
+                    label: item.label,
+                    enabled: item.enabled !== false,
+                    accelerator: item.accelerator,
+                    registerAccelerator: false, // display only; the renderer handles the keys
+                    click: () => resolve(item.id),
+                  }
+          );
+        Menu.buildFromTemplate(toTemplate(items)).popup({
           window: BrowserWindow.fromWebContents(e.sender),
           ...(pos && { x: Math.round(pos.x), y: Math.round(pos.y) }),
           // The close callback can fire before click on some platforms, so let click win
