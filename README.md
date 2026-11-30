@@ -18,10 +18,35 @@ npm run dist:appimage   # AppImage only
 ```
 
 `npm run dist:win` builds the Windows installer and portable .exe (on Linux this needs Wine; the release
-workflow below builds them on GitHub's Windows machines instead).
+workflow below builds them on GitHub's Windows machines instead). `npm run dist:mac` builds the Intel and
+Apple Silicon .dmg, and only works on a Mac.
 
 Packages are written to `dist/`. Install the .deb with `sudo apt install ./dist/splitbeam-<version>-amd64.deb`;
 the AppImage runs directly after `chmod +x` (it needs `libfuse2`). The app icon source is `build/icon.svg`.
+
+## macOS: opening the .dmg the first time
+
+The macOS builds are **not signed with an Apple Developer certificate and not notarised**, because that
+needs a paid Apple Developer account. They are ad-hoc signed by `scripts/mac-sign.js` so that macOS will
+run them at all — without that signature Apple Silicon refuses to launch the app and reports it as
+damaged.
+
+Because the app is not notarised, Gatekeeper still blocks the first launch, saying SplitBeam is from an
+unidentified developer or that Apple cannot check it for malicious software. Either of these opens it:
+
+- Open the .dmg, drag SplitBeam to Applications, then **right-click the app > Open** and confirm. On
+  macOS 15 and later: try to open it once, then go to **System Settings > Privacy & Security** and press
+  **Open Anyway**.
+- Or clear the quarantine flag the download added:
+
+  ```sh
+  xattr -dr com.apple.quarantine /Applications/SplitBeam.app
+  ```
+
+Only the first launch asks; afterwards the app opens normally. To ship a build that opens without any of
+this, sign it with a "Developer ID Application" certificate and notarise it: drop `identity: null` from the
+`mac` section of package.json, add `notarize` with your Apple ID credentials, and the ad-hoc hook becomes
+unnecessary.
 
 ## Versioning and releases
 

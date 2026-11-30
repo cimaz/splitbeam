@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- macOS: opening the .dmg no longer makes macOS report SplitBeam as damaged and offer to trash it.
+  electron-builder's repacking invalidated the signature Electron's binaries ship with, and Apple
+  Silicon refuses to run a binary whose signature is broken, so the app could not start at all. The
+  build now ad-hoc signs the bundle (`scripts/mac-sign.js`, no Apple Developer account needed) and
+  fails if the result does not verify. The builds are still not notarised, so Gatekeeper asks for
+  confirmation on the first launch — README says how.
+
 ## [0.8.0] - 2026-11-29
 
 ### Added

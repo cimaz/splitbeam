@@ -71,11 +71,13 @@
         "portable"
       ]
     },
+    "afterPack": "scripts/mac-sign.js",
     "mac": {
       "icon": "build/icon.png",
       "category": "public.app-category.utilities",
       "target": "dmg",
       "identity": null,
+      "hardenedRuntime": false,
       "artifactName": "${name}-${version}-${arch}.${ext}"
     },
     "nsis": {
