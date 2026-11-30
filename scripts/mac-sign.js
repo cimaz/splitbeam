@@ -13,25 +13,45 @@ const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
 
-const LOADABLE_BINARIES = new Set(['.node', '.dylib', '.so']);
 const NESTED_BUNDLES = new Set(['.app', '.framework']);
 const ARCH_NAMES = ['ia32', 'x64', 'armv7l', 'arm64', 'universal'];
+// Mach-O and universal ("fat") binary magic, either byte order. Read from the file rather than
+// guessed from the extension: Electron ships executables with no extension at all, such as
+// Electron Framework.framework/Versions/A/Helpers/chrome_crashpad_handler, and codesign refuses
+// to sign a bundle while any binary inside it is unsigned.
+const MACH_O_MAGIC = new Set([0xfeedface, 0xcefaedfe, 0xfeedfacf, 0xcffaedfe, 0xcafebabe, 0xbebafeca]);
 
-// Nested bundles and loadable binaries, deepest first: codesign requires the code inside a
-// bundle to be signed before the bundle itself.
+function isMachO(file) {
+  let fd;
+  try {
+    fd = fs.openSync(file, 'r');
+    const magic = Buffer.alloc(4);
+    if (fs.readSync(fd, magic, 0, 4, 0) < 4) return false;
+    return MACH_O_MAGIC.has(magic.readUInt32BE(0));
+  } catch {
+    return false;
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
+  }
+}
+
+// Nested bundles and the binaries inside them, deepest first: codesign requires every piece of
+// code within a bundle to be signed before the bundle itself. Symlinks are skipped, so the
+// Versions/Current link in a framework does not get signed a second time through another path.
 function collectTargets(dir, found = []) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     const full = path.join(dir, entry.name);
-    const ext = path.extname(entry.name);
     if (entry.isDirectory()) {
       collectTargets(full, found);
-      if (NESTED_BUNDLES.has(ext)) found.push(full);
-    } else if (entry.isFile() && LOADABLE_BINARIES.has(ext)) {
+      if (NESTED_BUNDLES.has(path.extname(entry.name))) found.push(full);
+    } else if (entry.isFile() && isMachO(full)) {
       found.push(full);
     }
   }
   return found;
 }
+
+exports.collectTargets = collectTargets;
 
 exports.default = async function macSign(context) {
   if (context.electronPlatformName !== 'darwin') return;
