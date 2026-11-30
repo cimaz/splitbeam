@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-01
+
 ### Fixed
 
 - macOS: opening the .dmg no longer makes macOS report SplitBeam as damaged and offer to trash it.
@@ -125,7 +127,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - .deb and AppImage packages.
 - Released under the MIT License.
 
-[Unreleased]: https://github.com/cimaz/splitbeam/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/cimaz/splitbeam/compare/v0.8.1...HEAD
+[0.8.1]: https://github.com/cimaz/splitbeam/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/cimaz/splitbeam/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/cimaz/splitbeam/compare/v0.6.1...v0.7.0
 [0.6.1]: https://github.com/cimaz/splitbeam/compare/v0.6.0...v0.6.1
