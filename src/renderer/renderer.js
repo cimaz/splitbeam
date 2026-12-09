@@ -1252,20 +1252,160 @@ async function transfer(kind, srcPane, paths, destDir) {
   if (!value) return;
 
   const todo = value === 'skip' ? paths.filter((p) => !conflicts.includes(p)) : paths;
-  const errors = [];
-  for (let i = 0; i < todo.length; i++) {
-    srcPane.setStatus(`${kind === 'copy' ? 'Copying' : 'Moving'} ${i + 1}/${todo.length}: ${basename(todo[i])}`);
-    try {
-      await api[kind](todo[i], destDir);
-    } catch (err) {
-      errors.push(`${basename(todo[i])}: ${cleanError(err)}`);
-    }
-  }
+  await runTransfer(kind, todo, destDir);
 
   srcPane.selected.clear();
   await Promise.all([srcPane.refresh(), srcPane.other.refresh()]);
-  if (errors.length) await alertError(`${verb} finished with errors:\n\n${errors.join('\n')}`);
 }
+
+// ---------- copy and move progress ----------
+
+const trEl = document.getElementById('transfer-dialog');
+const trTitle = trEl.querySelector('.tr-title');
+const trSummary = trEl.querySelector('.tr-summary');
+const trBar = trEl.querySelector('.tr-bar');
+const trCurrent = trEl.querySelector('.tr-current');
+const trErrors = trEl.querySelector('.tr-errors');
+const trCancelBtn = trEl.querySelector('.tr-cancel');
+const TR_ERROR_LIMIT = 200;
+// Below this, the whole thing is over before a dialog would be read, so none is shown
+const TR_SHOW_AFTER = 300;
+
+let trRunning = false;
+
+let trSep = '/'; // separator the paths being copied are shown with
+
+/** The paths come back "/"-separated, as the source side joined them. */
+function trShow(rel) {
+  return trSep === '/' ? rel : rel.replaceAll('/', trSep);
+}
+
+/** The bar while the files are still being counted: no total yet, so it only says what it has found. */
+function showScanProgress({ totalFiles, totalBytes, current }) {
+  trBar.removeAttribute('value'); // indeterminate
+  const found = totalFiles === 1 ? '1 file' : `${totalFiles} files`;
+  trSummary.textContent = `Counting\u2026 ${found}, ${formatSize(totalBytes)}`;
+  trCurrent.textContent = trShow(current);
+}
+
+function showCopyProgress({ files, totalFiles, bytes, totalBytes, current }) {
+  // Bytes make the smoothest bar, but a set of empty files has none to go by
+  trBar.max = totalBytes || Math.max(1, totalFiles);
+  trBar.value = Math.min(totalBytes ? bytes : files, trBar.max);
+  const counts = `${files} of ${totalFiles === 1 ? '1 file' : `${totalFiles} files`}`;
+  trSummary.textContent = totalBytes ? `${counts}  \u00b7  ${formatSize(bytes)} of ${formatSize(totalBytes)}` : counts;
+  trCurrent.textContent = trShow(current);
+}
+
+function trErrorItem(rel, message) {
+  const li = document.createElement('li');
+  const name = document.createElement('span');
+  name.className = 'rel';
+  name.textContent = trShow(rel);
+  const why = document.createElement('span');
+  why.className = 'why';
+  why.textContent = message;
+  li.append(name, why);
+  return li;
+}
+
+/** Waits for the dialog to be closed, so the caller does not refresh the panes under it. */
+function trWaitForClose() {
+  return new Promise((resolve) => trEl.addEventListener('close', resolve, { once: true }));
+}
+
+/**
+ * Copies or moves `items` into `destDir`, showing how far the whole set has got. The dialog closes
+ * itself when everything arrived, and stays with what failed when it did not.
+ */
+async function runTransfer(kind, items, destDir) {
+  if (!items.length || trRunning) return;
+  const isMove = kind === 'move';
+  trRunning = true;
+  trSep = isRemotePath(items[0]) ? '/' : sep;
+  trTitle.textContent = isMove ? 'Moving' : 'Copying';
+  trSummary.classList.remove('error');
+  trSummary.textContent = 'Counting\u2026';
+  trBar.removeAttribute('value');
+  trCurrent.textContent = '';
+  trErrors.replaceChildren();
+  trCancelBtn.textContent = 'Cancel';
+  trCancelBtn.disabled = false;
+
+  let open = false;
+  const openTimer = setTimeout(() => {
+    open = true;
+    trEl.showModal();
+  }, TR_SHOW_AFTER);
+
+  const unsubscribe = api.onTransferProgress((progress) => {
+    if (progress.phase === 'scan') showScanProgress(progress);
+    else showCopyProgress(progress);
+  });
+
+  let result = null;
+  let failure = null;
+  try {
+    result = await api.transfer(items, destDir, isMove);
+  } catch (err) {
+    failure = cleanError(err);
+  } finally {
+    unsubscribe();
+    clearTimeout(openTimer);
+    trRunning = false;
+  }
+
+  const verb = isMove ? 'Moved' : 'Copied';
+  if (failure) {
+    trSummary.textContent = failure;
+    trSummary.classList.add('error');
+    trCurrent.textContent = '';
+  } else {
+    const head = result.cancelled
+      ? `Cancelled after ${result.files} of ${result.totalFiles} files`
+      : `${verb} ${result.files} of ${result.totalFiles === 1 ? '1 file' : `${result.totalFiles} files`}`;
+    trSummary.textContent = result.errors.length ? `${head} \u2014 ${result.errors.length} failed` : head;
+    trSummary.classList.toggle('error', result.errors.length > 0);
+    trCurrent.textContent = '';
+    trBar.max = result.totalBytes || Math.max(1, result.totalFiles);
+    trBar.value = result.cancelled ? Math.min(result.totalBytes ? result.bytes : result.files, trBar.max) : trBar.max;
+    trErrors.replaceChildren(...result.errors.slice(0, TR_ERROR_LIMIT).map((e) => trErrorItem(e.rel, e.message)));
+    if (result.errors.length > TR_ERROR_LIMIT) {
+      trErrors.append(trErrorItem('', `\u2026and ${result.errors.length - TR_ERROR_LIMIT} more`));
+    }
+  }
+
+  // Only something the user has to read keeps the dialog up: what failed, or how far a cancelled
+  // transfer got before it stopped
+  const keep = Boolean(failure) || result.errors.length > 0 || result.cancelled;
+  if (!keep) {
+    if (open) trEl.close();
+    return;
+  }
+  trCancelBtn.textContent = 'Close';
+  trCancelBtn.disabled = false; // cancelling disabled it; it closes the dialog now
+  if (!open) trEl.showModal();
+  await trWaitForClose();
+}
+
+trCancelBtn.addEventListener('click', () => {
+  if (!trRunning) {
+    trEl.close();
+    return;
+  }
+  api.transferCancel();
+  trCancelBtn.textContent = 'Cancelling\u2026';
+  trCancelBtn.disabled = true;
+});
+// Escape stops the transfer rather than leaving it running out of sight
+trEl.addEventListener('cancel', (e) => {
+  if (!trRunning) return;
+  e.preventDefault();
+  trCancelBtn.click();
+});
+trEl.addEventListener('close', () => {
+  if (activePane) activePane.list.focus();
+});
 
 async function makeDir(pane) {
   const { value, text } = await showDialog({

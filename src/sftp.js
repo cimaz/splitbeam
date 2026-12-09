@@ -462,16 +462,33 @@ async function mkdirp(url) {
   if (!(await client.exists(remotePath))) await client.mkdir(remotePath, true);
 }
 
-/** Downloads a single file, overwriting the local one. */
-async function getFile(url, localDest, mode) {
-  const { remotePath, client } = await at(url);
-  await client.fastGet(remotePath, localDest, mode == null ? undefined : { mode });
+/**
+ * Options for one file transfer: the permissions to give the copy, and a `step` callback that turns
+ * the running total ssh2 reports into the number of bytes since the last call.
+ */
+function transferOptions(mode, onBytes) {
+  const options = {};
+  if (mode != null) options.mode = mode;
+  if (onBytes) {
+    let sent = 0;
+    options.step = (transferred) => {
+      onBytes(transferred - sent);
+      sent = transferred;
+    };
+  }
+  return Object.keys(options).length ? options : undefined;
 }
 
-/** Uploads a single file, overwriting the remote one. */
-async function putFile(localSrc, url, mode) {
+/** Downloads a single file, overwriting the local one. `onBytes` is called as the bytes arrive. */
+async function getFile(url, localDest, mode, onBytes) {
   const { remotePath, client } = await at(url);
-  await client.fastPut(localSrc, remotePath, mode == null ? undefined : { mode });
+  await client.fastGet(remotePath, localDest, transferOptions(mode, onBytes));
+}
+
+/** Uploads a single file, overwriting the remote one. `onBytes` is called as the bytes go out. */
+async function putFile(localSrc, url, mode, onBytes) {
+  const { remotePath, client } = await at(url);
+  await client.fastPut(localSrc, remotePath, transferOptions(mode, onBytes));
 }
 
 module.exports = {

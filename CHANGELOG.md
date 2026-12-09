@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Copying and moving (F5/F6, drag and drop) now show how far the whole set has got. The files are
+  counted first, then a progress bar follows every file and byte of the transfer, naming the file
+  being written, and **Cancel** stops it where it stands — the half-written file is removed rather
+  than left behind. Folders are copied file by file, so the bar keeps moving inside a deep one, and
+  a large local file moves it as it is written. Whatever failed is listed when it is over, with the
+  rest of the set still copied; transfers that are over in a moment show no dialog at all. Moving
+  within one disk, or within one server, is still a rename and stays instant.
+
 - Sync now works with SFTP servers, not just local folders: local ↔ server in either direction, and
   server ↔ server, including between two different servers. The comparison reads both sides the same
   way, and copies carry the source's modification time and permissions across, so syncing the same

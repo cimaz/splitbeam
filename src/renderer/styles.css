@@ -776,21 +776,75 @@ dialog::backdrop {
   color: var(--muted);
 }
 
-.sync-progress {
+/* Progress, in the Sync dialog and while copying or moving */
+.progress-block {
   margin-bottom: 12px;
 }
 
-.sync-progress progress {
+.progress-block progress {
   width: 100%;
   accent-color: var(--accent);
 }
 
-.sync-current {
+.progress-text {
   color: var(--muted);
   font-size: 12px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  /* keeps the dialog from jumping between a path and none */
+  min-height: 1.3em;
+}
+
+/* Copy and move progress */
+.transfer-dialog {
+  width: min(560px, calc(100vw - 32px));
+}
+
+.transfer-dialog h2 {
+  margin: 0 0 12px;
+  font-size: 16px;
+}
+
+.tr-summary {
+  margin: 0 0 6px;
+  font-weight: 600;
+}
+
+.tr-summary.error {
+  color: var(--danger);
+}
+
+.tr-errors {
+  max-height: 200px;
+  margin: 0 0 12px;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  font-size: 12px;
+}
+
+.tr-errors:not(:empty) {
+  padding: 4px 0;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
+.tr-errors li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  padding: 2px 10px;
+  align-items: start;
+}
+
+.tr-errors .rel {
+  overflow-wrap: anywhere;
+}
+
+.tr-errors .why {
+  color: var(--danger);
+  white-space: nowrap;
 }
 
 /* Network locations */

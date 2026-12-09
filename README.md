@@ -134,6 +134,12 @@ The types and their colours live in [src/renderer/fileicons.js](src/renderer/fil
 `--icon-*` variables in [src/renderer/styles.css](src/renderer/styles.css).
 
 Drag items onto the other pane to copy them; hold Shift while dropping to move.
+
+**Copying and moving** (F5, F6 or a drag) counts the files first and then shows a progress bar for the
+whole set — how many files and bytes of the total have arrived, and which file is being written.
+Cancel stops it where it stands, leaving no half-written file. Anything that could not be copied is
+listed at the end, and the rest of the selection still goes. Moving inside one disk, or inside one
+server, is a rename and happens at once.
 Favorites, pane locations, sorting and the hidden-files setting are remembered between sessions.
 
 ## License

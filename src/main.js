@@ -5,6 +5,7 @@ const os = require('os');
 const childProcess = require('child_process');
 const remote = require('./sftp');
 const sync = require('./sync');
+const transfers = require('./transfer');
 const archive = require('./archive');
 const openWith = require('./openwith');
 
@@ -65,17 +66,6 @@ async function exists(p) {
   }
 }
 
-async function move(src, dest) {
-  try {
-    await fs.rename(src, dest);
-  } catch (err) {
-    if (err.code !== 'EXDEV') throw err;
-    // Cross-device move: copy then remove
-    await fs.cp(src, dest, { recursive: true, force: true, preserveTimestamps: true });
-    await fs.rm(src, { recursive: true, force: true });
-  }
-}
-
 // ---------- folder sync ----------
 
 function registerSyncIpc() {
@@ -86,45 +76,13 @@ function registerSyncIpc() {
 
 // ---------- local / remote dispatch ----------
 
-const nameOf = (p) => (remote.isRemote(p) ? remote.basename(p) : path.basename(p));
 const joinAny = (dir, name) => (remote.isRemote(dir) ? remote.join(dir, name) : path.join(dir, name));
 const existsAny = (p) => (remote.isRemote(p) ? remote.exists(p) : exists(p));
-const removeAny = (p) => (remote.isRemote(p) ? remote.remove(p) : fs.rm(p, { recursive: true, force: true }));
 
 function checkName(name) {
   if (!name || name.includes('/') || name.includes(path.sep) || name === '.' || name === '..') {
     throw new Error('Invalid name');
   }
-}
-
-/** Copies or moves `src` into `destDir`, between any combination of local and SFTP locations. */
-async function transfer(src, destDir, isMove) {
-  const dest = joinAny(destDir, nameOf(src));
-
-  if (!remote.isRemote(src) && !remote.isRemote(dest)) {
-    if (path.resolve(src) === path.resolve(dest)) {
-      if (isMove) return;
-      throw new Error('Source and destination are the same');
-    }
-    if (dest.startsWith(path.resolve(src) + path.sep)) {
-      throw new Error(`Cannot ${isMove ? 'move' : 'copy'} a folder into itself`);
-    }
-    if (!isMove) return fs.cp(src, dest, { recursive: true, force: true, preserveTimestamps: true });
-    if (await exists(dest)) await fs.rm(dest, { recursive: true, force: true });
-    return move(src, dest);
-  }
-
-  if (src === dest) {
-    if (isMove) return;
-    throw new Error('Source and destination are the same');
-  }
-  if (isMove && remote.sameSession(src, dest)) return remote.moveWithin(src, dest);
-
-  if (isMove && (await existsAny(dest))) await removeAny(dest);
-  if (remote.isRemote(src) && remote.isRemote(dest)) await remote.copyRemote(src, dest);
-  else if (remote.isRemote(dest)) await remote.upload(src, dest);
-  else await remote.download(src, dest);
-  if (isMove) await removeAny(src);
 }
 
 // ---------- terminal ----------
@@ -305,8 +263,11 @@ function registerIpc() {
     }
   });
 
-  ipcMain.handle('fs:copy', (_e, src, destDir) => transfer(src, destDir, false));
-  ipcMain.handle('fs:move', (_e, src, destDir) => transfer(src, destDir, true));
+  // Copy and move report progress over the whole set of files as they go, and can be cancelled
+  ipcMain.handle('fs:transfer', (e, items, destDir, isMove) =>
+    transfers.run(items, destDir, isMove, (progress) => e.sender.send('transfer:progress', progress))
+  );
+  ipcMain.handle('fs:transferCancel', () => transfers.cancel());
 
   ipcMain.handle('fs:rename', async (_e, src, newName) => {
     checkName(newName);

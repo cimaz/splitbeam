@@ -306,4 +306,4 @@ function cancel() {
   if (activeRun) activeRun.cancelled = true;
 }
 
-module.exports = { plan, run, cancel };
+module.exports = { plan, run, cancel, Side, join };

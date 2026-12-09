@@ -14,8 +14,8 @@ contextBridge.exposeInMainWorld('api', {
   join: invoke('fs:join'),
   exists: invoke('fs:exists'),
   isDir: invoke('fs:isDir'),
-  copy: invoke('fs:copy'),
-  move: invoke('fs:move'),
+  transfer: invoke('fs:transfer'),
+  transferCancel: invoke('fs:transferCancel'),
   rename: invoke('fs:rename'),
   mkdir: invoke('fs:mkdir'),
   createFile: invoke('fs:createFile'),
@@ -41,6 +41,11 @@ contextBridge.exposeInMainWorld('api', {
     const listener = (_e, status) => callback(status);
     ipcRenderer.on('sftp:status', listener);
     return () => ipcRenderer.removeListener('sftp:status', listener);
+  },
+  onTransferProgress: (callback) => {
+    const listener = (_e, progress) => callback(progress);
+    ipcRenderer.on('transfer:progress', listener);
+    return () => ipcRenderer.removeListener('transfer:progress', listener);
   },
   syncPlan: invoke('sync:plan'),
   syncRun: invoke('sync:run'),
