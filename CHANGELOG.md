@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Sync now works with SFTP servers, not just local folders: local ↔ server in either direction, and
+  server ↔ server, including between two different servers. The comparison reads both sides the same
+  way, and copies carry the source's modification time and permissions across, so syncing the same
+  pair again reports nothing to do. Symbolic links are compared by where they point and recreated as
+  links. With the option to remove items that exist only in the target, a local target still gets its
+  trash while a server target is deleted for good — the dialog now says which.
+
 ## [0.8.1] - 2026-12-01
 
 ### Fixed

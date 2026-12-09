@@ -1428,6 +1428,7 @@ const syncEl = document.getElementById('sync-dialog');
 const syncSummary = syncEl.querySelector('.sync-summary');
 const syncPlanList = syncEl.querySelector('.sync-plan');
 const syncDelete = syncEl.querySelector('.sync-delete');
+const syncDeleteText = syncEl.querySelector('.sync-delete-text');
 const syncProgress = syncEl.querySelector('.sync-progress');
 const syncProgressBar = syncProgress.querySelector('progress');
 const syncCurrent = syncEl.querySelector('.sync-current');
@@ -1440,6 +1441,8 @@ const SYNC_LABELS = { new: 'new', update: 'update', replace: 'replace', delete: 
 let syncPlanId = null;
 let syncToken = 0;
 let syncRunning = false;
+let syncSep = '/'; // separator the compared paths are shown with
+let syncTargetRemote = false; // a server target has no trash, so extra items are deleted for good
 
 /** The selected direction: the radio value names the source pane. */
 function syncDirection() {
@@ -1455,12 +1458,20 @@ function openSync() {
   }
   for (const r of syncRadios) r.checked = r.value === activePane.side;
   syncDelete.checked = false;
+  setSyncDeleteText();
   syncProgress.hidden = true;
   syncRunBtn.hidden = false;
   syncCancelBtn.textContent = 'Cancel';
   setSyncInputsDisabled(false);
   syncEl.showModal();
   compareSync();
+}
+
+/** A server has no trash, so say what the option really does before it is ticked. */
+function setSyncDeleteText() {
+  syncDeleteText.textContent = isRemotePath(syncDirection().target)
+    ? 'Delete items that exist only in the target, for good — servers have no trash (make the target an exact copy)'
+    : 'Move items that exist only in the target to the trash (make the target an exact copy)';
 }
 
 function setSyncInputsDisabled(disabled) {
@@ -1484,6 +1495,8 @@ async function compareSync() {
     const plan = await api.syncPlan(source, target, syncDelete.checked);
     if (token !== syncToken) return; // direction or options changed meanwhile
     syncPlanId = plan.id;
+    syncSep = plan.sep;
+    syncTargetRemote = plan.targetRemote;
     renderSyncPlan(plan);
     syncRunBtn.disabled = plan.actions.length === 0;
   } catch (err) {
@@ -1492,6 +1505,7 @@ async function compareSync() {
 }
 
 function syncListItem(cls, badge, rel, meta = '', isDir = false) {
+  if (syncSep !== '/') rel = rel.replaceAll('/', syncSep);
   const li = document.createElement('li');
   li.className = cls;
   const span = (className, text) => {
@@ -1515,7 +1529,7 @@ function renderSyncPlan({ actions, errors, unchanged }) {
   if (counts.new) parts.push(`${counts.new} new`);
   if (counts.update) parts.push(`${counts.update} to update`);
   if (counts.replace) parts.push(`${counts.replace} to replace`);
-  if (counts.delete) parts.push(`${counts.delete} to trash`);
+  if (counts.delete) parts.push(`${counts.delete} to ${syncTargetRemote ? 'delete' : 'trash'}`);
   parts.push(`${unchanged} unchanged`);
   if (errors.length) parts.push(`${errors.length} unreadable`);
   setSyncSummary(actions.length ? parts.join('  ·  ') : `Already in sync — ${parts.join('  ·  ')}`);
@@ -1523,9 +1537,10 @@ function renderSyncPlan({ actions, errors, unchanged }) {
   const frag = document.createDocumentFragment();
   for (const e of errors) frag.append(syncListItem('error', 'error', e.rel, e.message, e.isDir));
   for (const a of actions.slice(0, SYNC_LIST_LIMIT)) {
-    const name = a.isDir ? a.rel + sep : a.rel;
+    const name = a.isDir ? a.rel + '/' : a.rel;
     const meta = [a.isDir ? 'folder' : formatSize(a.size), a.targetNewer ? 'target is newer' : ''].filter(Boolean).join(', ');
-    frag.append(syncListItem(a.type, SYNC_LABELS[a.type], name, meta, a.isDir));
+    const badge = a.type === 'delete' && syncTargetRemote ? 'delete' : SYNC_LABELS[a.type];
+    frag.append(syncListItem(a.type, badge, name, meta, a.isDir));
   }
   if (actions.length > SYNC_LIST_LIMIT) {
     const more = document.createElement('li');
@@ -1547,7 +1562,8 @@ async function runSync() {
   const unsubscribe = api.onSyncProgress(({ done, total, current }) => {
     syncProgressBar.max = Math.max(1, total);
     syncProgressBar.value = done;
-    syncCurrent.textContent = current ? `${done + 1}/${total}  ${current}` : '';
+    const shown = syncSep === '/' ? current : current.replaceAll('/', syncSep);
+    syncCurrent.textContent = current ? `${done + 1}/${total}  ${shown}` : '';
   });
 
   let result = null;
@@ -1596,7 +1612,11 @@ syncEl.addEventListener('cancel', (e) => {
 syncEl.addEventListener('close', () => {
   if (activePane) activePane.list.focus();
 });
-for (const r of syncRadios) r.addEventListener('change', compareSync);
+for (const r of syncRadios)
+  r.addEventListener('change', () => {
+    setSyncDeleteText();
+    compareSync();
+  });
 syncDelete.addEventListener('change', compareSync);
 
 // ---------- keyboard ----------

@@ -370,6 +370,110 @@ async function downloadToTemp(url) {
   return local;
 }
 
+// ---------- primitives used by folder sync ----------
+
+/** Calls a method on the raw ssh2 SFTP wrapper for operations ssh2-sftp-client does not expose. */
+function raw(client, op, ...args) {
+  return new Promise((resolve, reject) => {
+    const sftp = client.sftp;
+    if (!sftp || typeof sftp[op] !== 'function') {
+      reject(new Error(`This connection cannot ${op}`));
+      return;
+    }
+    sftp[op](...args, (err, result) => (err ? reject(err) : resolve(result)));
+  });
+}
+
+/** The same location with its path normalized, for use as a sync root. */
+function normalize(url) {
+  const { key, remotePath } = parse(url);
+  return format(key, remotePath);
+}
+
+/** True when `child` is `parent` or sits below it on the same server. */
+function contains(parent, child) {
+  if (!sameSession(parent, child)) return false;
+  const a = parse(parent).remotePath;
+  const b = parse(child).remotePath;
+  return a === b || b.startsWith(a === '/' ? '/' : a + '/');
+}
+
+/** Permission bits from the rights strings a listing carries ("rwx", "r-x", …). */
+function modeFromRights(rights) {
+  if (!rights) return undefined;
+  const bits = (s = '') => (s.includes('r') ? 4 : 0) | (s.includes('w') ? 2 : 0) | (/[xst]/.test(s) ? 1 : 0);
+  return (bits(rights.user) << 6) | (bits(rights.group) << 3) | bits(rights.other);
+}
+
+/**
+ * Directory listing for comparisons: every entry's type, size and time are its own, so a symlink
+ * is reported as a link and never followed (`list` above follows them for the file panes).
+ */
+async function listRaw(url) {
+  const { remotePath, client } = await at(url);
+  const items = await client.list(remotePath);
+  return items.map((item) => ({
+    name: item.name,
+    isDir: item.type === 'd',
+    isLink: item.type === 'l',
+    size: item.size,
+    mtimeMs: item.modifyTime,
+    mode: modeFromRights(item.rights),
+  }));
+}
+
+/** lstat for one entry (never follows a link), or null when it does not exist. */
+async function statRaw(url) {
+  const { remotePath, client } = await at(url);
+  try {
+    const st = await client.lstat(remotePath);
+    return {
+      isDir: st.isDirectory,
+      isLink: st.isSymbolicLink,
+      size: st.size,
+      mtimeMs: st.modifyTime,
+      mode: st.mode & 0o777,
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function readLink(url) {
+  const { remotePath, client } = await at(url);
+  return raw(client, 'readlink', remotePath);
+}
+
+async function makeSymlink(url, target) {
+  const { remotePath, client } = await at(url);
+  return raw(client, 'symlink', target, remotePath);
+}
+
+/** Sets the modification time (whole seconds, all SFTP carries) so a synced copy compares equal. */
+async function setMtime(url, mtimeMs) {
+  const { remotePath, client } = await at(url);
+  const seconds = Math.floor(mtimeMs / 1000);
+  return raw(client, 'utimes', remotePath, seconds, seconds);
+}
+
+/** Creates a folder and any missing parent of it; does nothing if it is already there. */
+async function mkdirp(url) {
+  const { remotePath, client } = await at(url);
+  if (!(await client.exists(remotePath))) await client.mkdir(remotePath, true);
+}
+
+/** Downloads a single file, overwriting the local one. */
+async function getFile(url, localDest, mode) {
+  const { remotePath, client } = await at(url);
+  await client.fastGet(remotePath, localDest, mode == null ? undefined : { mode });
+}
+
+/** Uploads a single file, overwriting the remote one. */
+async function putFile(localSrc, url, mode) {
+  const { remotePath, client } = await at(url);
+  await client.fastPut(localSrc, remotePath, mode == null ? undefined : { mode });
+}
+
 module.exports = {
   init,
   isRemote,
@@ -393,4 +497,15 @@ module.exports = {
   upload,
   copyRemote,
   downloadToTemp,
+  withTempDir,
+  normalize,
+  contains,
+  listRaw,
+  statRaw,
+  readLink,
+  makeSymlink,
+  setMtime,
+  mkdirp,
+  getFile,
+  putFile,
 };

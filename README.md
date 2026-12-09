@@ -94,7 +94,7 @@ The version shows in the window title and with `splitbeam --version`.
 | Ctrl+H | Toggle hidden files |
 | Ctrl+U | Swap panes |
 | Ctrl+M | Mirror active pane's folder in the other pane |
-| Ctrl+S | Sync folders (recursive, one way) |
+| Ctrl+S | Sync folders (recursive, one way, local or server) |
 | F1 | Menu: installed version, check for updates, GitHub repository, About |
 | Ctrl+L | Edit path (supports `~`) |
 | Ctrl+R | Refresh |
@@ -107,8 +107,14 @@ The **Favorites** sidebar starts with Home, Desktop, Documents and Downloads. Cl
 active pane, use **+** (or Ctrl+D) to add the active pane's current folder, and hover a favorite to remove it with **×**. Drag favorites up or down to reorder them.
 
 **Sync** copies one pane's folder into the other, recursively. Pick the direction (left → right or right → left),
-review the list of changes, then confirm. New and changed files are copied with their timestamps; files that
-exist only in the target are kept unless you tick the option to move them to the trash.
+review the list of changes, then confirm. New and changed files are copied with their timestamps and permissions;
+files that exist only in the target are kept unless you tick the option to remove them. Either pane may be a local
+folder or a folder on an SFTP server, in any combination — local ↔ local, local ↔ server, and server ↔ server, even
+between two different servers (the data then passes through this computer). Because timestamps are carried over,
+syncing the same pair again finds nothing to do. Files are compared by size and modification time, with two
+seconds of tolerance, since SFTP and some filesystems only keep whole seconds. Symbolic links are compared by
+where they point and recreated as links, never followed. Deleting items that exist only in the target moves them
+to the trash locally, but on a server it deletes them for good, which the option says when the target is a server.
 
 **Network** (below Favorites) holds your SFTP servers. Click **+** to add one: host, port, username, the folder
 to start in, and how to sign in — password (asked when connecting and kept in memory only, never saved), an SSH key
@@ -118,7 +124,7 @@ for Open in other pane, Edit, Disconnect and Remove. A green dot marks connected
 Remote folders work like local ones: browse, rename, create folders and copy or move with F5/F6 or drag and drop,
 in any direction (local ↔ server, server ↔ server). Opening a remote file downloads a temporary copy. Servers have
 no trash, so deleting on a server is permanent. The first connection shows the server's fingerprint to confirm; if
-it later changes, SplitBeam warns before connecting. Sync is for local folders only.
+it later changes, SplitBeam warns before connecting.
 
 Each file carries an icon for its type — document, spreadsheet, code, archive, image, audio, video,
 font, key, database and so on — worked out from its extension, or from the name for files like

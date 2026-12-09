@@ -4,6 +4,7 @@ const fs = require('fs/promises');
 const os = require('os');
 const childProcess = require('child_process');
 const remote = require('./sftp');
+const sync = require('./sync');
 const archive = require('./archive');
 const openWith = require('./openwith');
 
@@ -77,160 +78,10 @@ async function move(src, dest) {
 
 // ---------- folder sync ----------
 
-const syncPlans = new Map();
-let syncPlanSeq = 0;
-let activeSync = null;
-
-function isInside(child, parent) {
-  const rel = path.relative(parent, child);
-  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
-}
-
-async function lstatOrNull(p) {
-  try {
-    return await fs.lstat(p);
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Compares `source` with `target` recursively and lists what a one-way sync would do:
- * new (missing in target), update (size or mtime differ), replace (file/folder/link type differs)
- * and, when `deleteExtra` is set, delete (only in target). Symlinks are compared, never followed.
- */
-async function buildSyncPlan(source, target, deleteExtra) {
-  const actions = [];
-  const errors = [];
-  let unchanged = 0;
-
-  async function walk(rel) {
-    const srcDir = path.join(source, rel);
-    const dstDir = path.join(target, rel);
-    let srcNames;
-    try {
-      srcNames = await fs.readdir(srcDir);
-    } catch (err) {
-      errors.push({ rel: rel || '.', message: err.message, isDir: true });
-      return;
-    }
-    let dstNames = [];
-    try {
-      dstNames = await fs.readdir(dstDir);
-    } catch {
-      // target folder missing; everything below is new
-    }
-    const srcSet = new Set(srcNames);
-    const dstSet = new Set(dstNames);
-
-    for (const name of srcNames) {
-      const r = path.join(rel, name);
-      const s = await lstatOrNull(path.join(srcDir, name));
-      if (!s) continue;
-      const d = dstSet.has(name) ? await lstatOrNull(path.join(dstDir, name)) : null;
-      const isDir = s.isDirectory();
-      const size = isDir ? 0 : s.size;
-
-      if (!d) {
-        actions.push({ type: 'new', rel: r, isDir, size });
-      } else if (isDir && d.isDirectory()) {
-        await walk(r);
-      } else if (isDir !== d.isDirectory() || s.isSymbolicLink() !== d.isSymbolicLink()) {
-        actions.push({ type: 'replace', rel: r, isDir, size });
-      } else if (s.isSymbolicLink()) {
-        const [a, b] = await Promise.all([fs.readlink(path.join(srcDir, name)), fs.readlink(path.join(dstDir, name))]);
-        if (a !== b) actions.push({ type: 'replace', rel: r, isDir: false, size });
-        else unchanged++;
-      } else if (s.size !== d.size || Math.abs(s.mtimeMs - d.mtimeMs) > 2000) {
-        // 2s tolerance covers filesystems with coarse timestamps (FAT, some network shares)
-        actions.push({ type: 'update', rel: r, isDir: false, size, targetNewer: d.mtimeMs > s.mtimeMs + 2000 });
-      } else {
-        unchanged++;
-      }
-    }
-
-    if (deleteExtra) {
-      for (const name of dstNames) {
-        if (srcSet.has(name)) continue;
-        const d = await lstatOrNull(path.join(dstDir, name));
-        actions.push({ type: 'delete', rel: path.join(rel, name), isDir: !!d && d.isDirectory(), size: d && !d.isDirectory() ? d.size : 0 });
-      }
-    }
-  }
-
-  await walk('');
-  return { actions, errors, unchanged };
-}
-
-async function runSyncAction(action, source, target) {
-  const src = path.join(source, action.rel);
-  const dst = path.join(target, action.rel);
-  const copyOpts = { recursive: true, force: true, preserveTimestamps: true, verbatimSymlinks: true };
-  switch (action.type) {
-    case 'new':
-      await fs.mkdir(path.dirname(dst), { recursive: true });
-      await fs.cp(src, dst, copyOpts);
-      break;
-    case 'update':
-      await fs.cp(src, dst, copyOpts);
-      break;
-    case 'replace':
-      await fs.rm(dst, { recursive: true, force: true });
-      await fs.cp(src, dst, copyOpts);
-      break;
-    case 'delete':
-      await shell.trashItem(dst);
-      break;
-  }
-}
-
 function registerSyncIpc() {
-  ipcMain.handle('sync:plan', async (_e, source, target, deleteExtra) => {
-    if (remote.isRemote(source) || remote.isRemote(target)) {
-      throw new Error('Sync works between local folders only; network locations are not supported yet');
-    }
-    source = path.resolve(source);
-    target = path.resolve(target);
-    if (isInside(target, source) || isInside(source, target)) {
-      throw new Error('Source and target must be separate folders, and neither can be inside the other');
-    }
-    const plan = await buildSyncPlan(source, target, deleteExtra);
-    const id = ++syncPlanSeq;
-    syncPlans.clear(); // only the latest comparison can be run
-    syncPlans.set(id, { source, target, actions: plan.actions });
-    return { id, ...plan };
-  });
-
-  ipcMain.handle('sync:run', async (e, id) => {
-    const plan = syncPlans.get(id);
-    if (!plan) throw new Error('This comparison is out of date; compare again');
-    syncPlans.delete(id);
-    const job = { cancelled: false };
-    activeSync = job;
-    const errors = [];
-    let done = 0;
-    const total = plan.actions.length;
-    try {
-      for (const action of plan.actions) {
-        if (job.cancelled) break;
-        e.sender.send('sync:progress', { done, total, current: action.rel });
-        try {
-          await runSyncAction(action, plan.source, plan.target);
-        } catch (err) {
-          errors.push({ rel: action.rel, message: err.message, isDir: action.isDir });
-        }
-        done++;
-      }
-      e.sender.send('sync:progress', { done, total, current: '' });
-    } finally {
-      activeSync = null;
-    }
-    return { done, total, errors, cancelled: job.cancelled };
-  });
-
-  ipcMain.handle('sync:cancel', () => {
-    if (activeSync) activeSync.cancelled = true;
-  });
+  ipcMain.handle('sync:plan', (_e, source, target, deleteExtra) => sync.plan(source, target, deleteExtra));
+  ipcMain.handle('sync:run', (e, id) => sync.run(id, (progress) => e.sender.send('sync:progress', progress)));
+  ipcMain.handle('sync:cancel', () => sync.cancel());
 }
 
 // ---------- local / remote dispatch ----------
