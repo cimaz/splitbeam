@@ -1,8 +1,11 @@
-// "Extract here" for the main process, using the system's archive tools (tar, unzip, 7z, ...).
+// "Extract here" and "Compress to zip" for the main process, using the system's archive tools
+// (tar, unzip, zip, 7z, ...).
 //
-// Archives are unpacked into a hidden temporary folder next to them first, so nothing existing is ever
-// overwritten. A single top-level item is then moved into place as is; several items are kept together in
-// a folder named after the archive. Taken names get " (2)", " (3)", ... like other file managers.
+// Both work through a hidden temporary folder next to the files, so nothing existing is ever overwritten
+// and a failure leaves no half-finished archive behind. Extracting moves a single top-level item into
+// place as is and keeps several items together in a folder named after the archive; compressing writes
+// one zip named after the item, or after the folder when several items are packed together. Taken names
+// get " (2)", " (3)", ... like other file managers.
 'use strict';
 
 const childProcess = require('child_process');
@@ -58,11 +61,11 @@ const STREAM_TOOLS = {
 
 /**
  * Runs `cmd`; resolves { started: false } if it is not installed, otherwise its exit code and stderr.
- * When `stdoutFile` is given, standard output is written there.
+ * When `stdoutFile` is given, standard output is written there; `cwd` sets the working folder.
  */
-function run(cmd, args, { stdoutFile } = {}) {
+function run(cmd, args, { stdoutFile, cwd } = {}) {
   return new Promise((resolve) => {
-    const child = childProcess.spawn(cmd, args, { stdio: ['ignore', stdoutFile ? 'pipe' : 'ignore', 'pipe'] });
+    const child = childProcess.spawn(cmd, args, { cwd, stdio: ['ignore', stdoutFile ? 'pipe' : 'ignore', 'pipe'] });
     let stderr = '';
     let started = false;
     child.stderr.on('data', (d) => (stderr += d));
@@ -153,4 +156,63 @@ async function extractHere(file) {
   }
 }
 
-module.exports = { kindOf, extractHere };
+/** Commands to try, in order, to pack `names` (relative to the source folder) into the zip at `out`. */
+function zipCommands(out, names) {
+  const sevenZip = (bin) => [bin, ['a', '-tzip', '-y', out, ...names]];
+  // bsdtar picks the format from the extension, and ships with Windows 10+ and macOS
+  const bsdtar = (bin) => [bin, ['-a', '-cf', out, ...names]];
+  const infoZip = ['zip', ['-r', '-q', out, ...names]];
+  if (process.platform === 'win32') return [bsdtar('tar'), sevenZip('7z')];
+  if (process.platform === 'darwin') return [infoZip, bsdtar('tar'), sevenZip('7z')];
+  return [infoZip, sevenZip('7z'), sevenZip('7za'), sevenZip('7zz'), bsdtar('bsdtar')];
+}
+
+/**
+ * Packs `files`, which all sit in one folder, into a single zip in that same folder: named after the item
+ * itself when there is one, after the folder when there are several. Returns the name of the zip created.
+ */
+async function compress(files) {
+  const list = (files || []).filter(Boolean);
+  if (!list.length) throw new Error('Nothing to compress');
+  const dir = path.dirname(list[0]);
+  if (list.some((f) => path.dirname(f) !== dir)) throw new Error('Everything must be in the same folder');
+
+  const names = list.map((f) => path.basename(f));
+  let stem;
+  if (list.length === 1) {
+    const ext = (await fs.lstat(list[0])).isDirectory() ? '' : path.extname(names[0]);
+    stem = ext ? names[0].slice(0, -ext.length) : names[0];
+  } else {
+    stem = path.basename(dir);
+  }
+  if (!stem || stem === '.' || stem === '..') stem = 'archive';
+
+  const temp = await fs.mkdtemp(path.join(dir, '.splitbeam-zip-'));
+  try {
+    const out = path.join(temp, 'out.zip');
+    // Run from the source folder and pass bare names, so the zip holds no leading folders. A name that
+    // starts with "-" would look like an option, so it goes in as "./-name".
+    const safe = names.map((n) => (n.startsWith('-') ? `.${path.sep}${n}` : n));
+    const commands = zipCommands(out, safe);
+    let result = { started: false };
+    for (const [cmd, args] of commands) {
+      result = await run(cmd, args, { cwd: dir });
+      if (result.started) break; // a real failure (unreadable file, no space) is reported, not retried
+    }
+    if (!result.started) {
+      throw new Error(`No program to create a zip was found. Install one of: ${commands.map(([cmd]) => cmd).join(', ')}.`);
+    }
+    if (result.code !== 0) {
+      const detail = (result.stderr || '').trim().split('\n').slice(-3).join('\n');
+      throw new Error(`Compressing failed${detail ? ':\n' + detail : ` (exit code ${result.code})`}`);
+    }
+
+    const name = await freeName(dir, `${stem}.zip`, false);
+    await fs.rename(out, path.join(dir, name));
+    return name;
+  } finally {
+    await fs.rm(temp, { recursive: true, force: true });
+  }
+}
+
+module.exports = { kindOf, extractHere, compress };

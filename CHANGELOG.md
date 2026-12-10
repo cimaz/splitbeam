@@ -17,6 +17,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   macOS the volumes in `/Volumes` apart from the startup disk, and Windows the drive letters other than the system
   drive, named by volume label.
 
+- **Compress to zip** in an item's right-click menu packs what is selected into a single zip in the same
+  folder, next to the original: a file or folder is named after itself (`Report.odt` becomes `Report.zip`,
+  the folder `Photos` becomes `Photos.zip`), and several items together are named after the folder holding
+  them. Folders go in whole, with everything inside them, and the zip holds plain names, no leading path.
+  An existing `Photos.zip` is never overwritten — the new one becomes `Photos (2).zip` — and the archive is
+  built aside and only put in place once it is complete, so a failure leaves nothing half-written behind.
+  It uses whichever tool the system has (`zip`, `7z`, or the `tar` that ships with Windows and macOS) and
+  says which to install if there is none. Network locations are not supported.
+
 - **Eject** in a drive's right-click menu unmounts it so it can be pulled out safely. Panes inside the drive step
   back to the home folder first; if something still holds a file open on it, the reason is shown and the drive stays
   mounted, with those panes returned to where they were. Linux goes through udisks2, as the desktop does, so it

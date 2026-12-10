@@ -1270,6 +1270,7 @@ async function showItemMenu(pane, entry, pos) {
         label: archives.length > 1 ? `Extract ${archives.length} archives here` : 'Extract here',
         enabled: !remote,
       },
+      { id: 'compress', label: multi ? `Compress ${targets.length} items to zip` : 'Compress to zip', enabled: !remote },
       entry.isDir && { id: 'openOther', label: 'Open in other pane' },
       { id: 'reveal', label: 'Show in system file manager', enabled: !remote },
       SEPARATOR,
@@ -1305,6 +1306,8 @@ async function showItemMenu(pane, entry, pos) {
       return openWithNative(pane, entry);
     case 'extract':
       return extractHere(pane, archives.length ? archives : [entry.path]);
+    case 'compress':
+      return compress(pane, targets);
     case 'openOther':
       return pane.other.navigate(entry.path);
     case 'reveal':
@@ -1581,6 +1584,22 @@ async function extractHere(pane, paths) {
   await pane.load(pane.path, { focus: created });
   if (pane.other.path === pane.path) pane.other.refresh();
   if (errors.length) alertError(`Some archives could not be extracted:\n\n${errors.join('\n\n')}`);
+}
+
+async function compress(pane, paths) {
+  const what = paths.length > 1 ? `${paths.length} items` : basename(paths[0]);
+  pane.setStatus(`Compressing ${what}\u2026`);
+  let created = null;
+  let error = null;
+  try {
+    created = await api.compress(paths);
+  } catch (err) {
+    error = cleanError(err);
+  }
+  pane.selected.clear();
+  await pane.load(pane.path, { focus: created });
+  if (pane.other.path === pane.path) pane.other.refresh();
+  if (error) alertError(`${what} could not be compressed into a zip:\n\n${error}`);
 }
 
 async function makeFile(pane) {

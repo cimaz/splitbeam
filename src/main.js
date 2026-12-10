@@ -332,6 +332,10 @@ function registerIpc() {
     if (remote.isRemote(file)) throw new Error('Not available for network locations');
     return archive.extractHere(file);
   });
+  ipcMain.handle('archive:compress', (_e, files) => {
+    if ((files || []).some((f) => remote.isRemote(f))) throw new Error('Not available for network locations');
+    return archive.compress(files);
+  });
   ipcMain.handle('shell:terminal', (_e, dir) => {
     if (remote.isRemote(dir)) throw new Error('Not available for network locations');
     return openTerminal(dir);

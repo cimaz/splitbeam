@@ -24,6 +24,7 @@ contextBridge.exposeInMainWorld('api', {
   reveal: invoke('shell:reveal'),
   openTerminal: invoke('shell:terminal'),
   extractHere: invoke('archive:extractHere'),
+  compress: invoke('archive:compress'),
   openWithList: invoke('openwith:list'),
   openWithAll: invoke('openwith:all'),
   openWithLaunch: invoke('openwith:launch'),
