@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Drives** in the sidebar, below Network: the external drives the system has mounted — USB sticks, memory cards,
+  portable disks and optical discs — with the free space beside each name. A drive appears as soon as it is plugged
+  in and goes when it is pulled out, and a pane left inside one that disappears returns to the home folder instead
+  of showing an error. Click a drive to open it in the active pane, or right-click for the other pane, favorites or
+  the path. Linux lists what is mounted under `/media`, `/run/media` and `/mnt` (a mounted disk image included),
+  macOS the volumes in `/Volumes` apart from the startup disk, and Windows the drive letters other than the system
+  drive, named by volume label.
+
+- **Eject** in a drive's right-click menu unmounts it so it can be pulled out safely. Panes inside the drive step
+  back to the home folder first; if something still holds a file open on it, the reason is shown and the drive stays
+  mounted, with those panes returned to where they were. Linux goes through udisks2, as the desktop does, so it
+  needs no password, falling back to `gio` and `umount`; macOS uses `diskutil eject`, Windows the Eject that
+  Explorer offers, and an optical disc leaves the tray too. Mounting a drive stays with the desktop.
+
 ## [0.9.0] - 2026-12-09
 
 ### Added

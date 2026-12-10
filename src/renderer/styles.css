@@ -173,7 +173,8 @@ button {
 }
 
 .fav-add,
-.net-add {
+.net-add,
+.drv-refresh {
   width: 28px;
   height: 28px;
   border: 1px solid var(--border);
@@ -185,7 +186,8 @@ button {
 }
 
 .fav-add:hover,
-.net-add:hover {
+.net-add:hover,
+.drv-refresh:hover {
   border-color: var(--accent);
 }
 
@@ -235,7 +237,8 @@ button {
 }
 
 .side-list li .fav-name,
-.side-list li .net-name {
+.side-list li .net-name,
+.side-list li .drv-name {
   flex: 1;
   min-width: 0;
   overflow: hidden;
@@ -875,6 +878,19 @@ dialog::backdrop {
 
 .network li.connecting .status-dot {
   background: var(--selected);
+}
+
+/* Drives */
+.drives {
+  padding-bottom: 8px;
+}
+
+.drv-free {
+  flex: none;
+  padding-right: 6px;
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Connection dialog */

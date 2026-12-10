@@ -8,11 +8,14 @@ const sync = require('./sync');
 const transfers = require('./transfer');
 const archive = require('./archive');
 const openWith = require('./openwith');
+const drives = require('./drives');
 
 if (process.argv.includes('--version')) {
   console.log(`${app.getName()} ${app.getVersion()}`);
   process.exit(0);
 }
+
+let stopDrives = null; // stops watching for drives being plugged in and out
 
 function createWindow() {
   const win = new BrowserWindow({
@@ -214,6 +217,8 @@ function registerSftpIpc() {
 function registerIpc() {
   registerSyncIpc();
   registerSftpIpc();
+  ipcMain.handle('drives:list', () => drives.list());
+  ipcMain.handle('drives:eject', (_e, mountPath) => drives.eject(mountPath));
   ipcMain.handle('fs:list', (_e, dir) => {
     if (remote.isRemote(dir)) return remote.list(dir);
     if (dir === '~' || dir.startsWith('~/')) dir = path.join(os.homedir(), dir.slice(1));
@@ -381,6 +386,9 @@ app.whenReady().then(() => {
     for (const win of BrowserWindow.getAllWindows()) win.webContents.send('sftp:status', { key, connected });
   });
   registerIpc();
+  stopDrives = drives.watch((list) => {
+    for (const win of BrowserWindow.getAllWindows()) win.webContents.send('drives:changed', list);
+  });
   createWindow();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
@@ -388,6 +396,7 @@ app.whenReady().then(() => {
 });
 
 app.on('before-quit', () => {
+  if (stopDrives) stopDrives();
   remote.endAll();
 });
 

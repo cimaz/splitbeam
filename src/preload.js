@@ -33,6 +33,13 @@ contextBridge.exposeInMainWorld('api', {
   copyText: invoke('clipboard:writeText'),
   popupMenu: invoke('menu:popup'),
   pickFile: invoke('dialog:openFile'),
+  drives: invoke('drives:list'),
+  driveEject: invoke('drives:eject'),
+  onDrivesChanged: (callback) => {
+    const listener = (_e, list) => callback(list);
+    ipcRenderer.on('drives:changed', listener);
+    return () => ipcRenderer.removeListener('drives:changed', listener);
+  },
   sftpConnect: invoke('sftp:connect'),
   sftpDisconnect: invoke('sftp:disconnect'),
   sftpTrustHost: invoke('sftp:trustHost'),

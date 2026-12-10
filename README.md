@@ -126,6 +126,21 @@ in any direction (local ↔ server, server ↔ server). Opening a remote file do
 no trash, so deleting on a server is permanent. The first connection shows the server's fingerprint to confirm; if
 it later changes, SplitBeam warns before connecting.
 
+**Drives** (below Network) lists the external drives the system has mounted — USB sticks, memory cards, portable
+disks and optical discs. They appear the moment one is plugged in and go again when it is pulled out; a pane left
+inside a drive that disappears returns to your home folder rather than showing an error. Click a drive to open it in
+the active pane; right-click for Open in other pane, Add to favorites, Copy path and **Eject**. Each row shows the
+free space, and hovering adds the mount point, the filesystem and the total size. On Linux that is whatever is
+mounted under `/media`, `/run/media` or `/mnt`; on macOS the volumes in `/Volumes` other than the startup disk; on
+Windows the drive letters other than the system drive, named by their volume label. **↻** looks again, in case a
+mount goes unnoticed.
+
+**Eject** unmounts the drive so it can be pulled out without losing anything. Panes inside it step back to your home
+folder first, and if the drive will not let go — usually a file still open on it — SplitBeam says why and leaves the
+drive mounted, putting those panes back where they were. On Linux it asks udisks2, the same way your desktop does,
+so no password is needed, with `gio` and `umount` behind it; macOS uses `diskutil eject` and Windows the same Eject
+as Explorer's right-click menu. A disc leaves the tray as well. Mounting a drive is still your desktop's job.
+
 Each file carries an icon for its type — document, spreadsheet, code, archive, image, audio, video,
 font, key, database and so on — worked out from its extension, or from the name for files like
 `Makefile`, `LICENSE` and `.gitignore`. Files of a type SplitBeam does not know keep a plain page icon.

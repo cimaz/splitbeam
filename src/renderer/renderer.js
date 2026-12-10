@@ -12,6 +12,11 @@ const ICON_UP =
 const ICON_SERVER =
   '<svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><rect x="2" y="2.5" width="12" height="4.5" rx="1"/><rect x="2" y="9" width="12" height="4.5" rx="1"/><path d="M4.5 4.75h1M4.5 11.25h1" stroke-width="1.6" stroke-linecap="round"/></svg>';
 
+const ICON_DRIVE =
+  '<svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><rect x="1.5" y="4" width="13" height="8" rx="1.5"/><path d="M4 8h4" stroke-width="1.6" stroke-linecap="round"/><circle cx="11.6" cy="8" r="1.1" fill="currentColor" stroke="none"/></svg>';
+const ICON_DISC =
+  '<svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><circle cx="8" cy="8" r="6.2"/><circle cx="8" cy="8" r="1.7"/></svg>';
+
 let sep = '/';
 let homeDir = '/';
 let showHidden = false;
@@ -19,6 +24,7 @@ let activePane = null;
 let dragSource = null;
 let favorites = [];
 let connections = []; // saved SFTP servers (no secrets)
+let drives = []; // external drives the system has mounted, as reported by the main process
 let skippedUpdate = null; // version the user chose to skip
 const onlineKeys = new Set(); // user@host:port of live SFTP sessions
 const panes = {};
@@ -35,6 +41,16 @@ const ARCHIVE_RE = /\.(zip|7z|rar|tar|tgz|tbz2?|txz|tzst|gz|bz2|xz|zst)$/i;
 
 function isRemotePath(p) {
   return typeof p === 'string' && p.startsWith('sftp://');
+}
+
+/** True when `p` is `base` itself or something inside it. */
+function isInside(p, base) {
+  if (!p || !base) return false;
+  const fold = (x) => (sep === '\\' ? x.toLowerCase() : x);
+  const a = fold(p);
+  const b = fold(base);
+  if (a === b) return true;
+  return a.startsWith(b.endsWith(sep) ? b : b + sep);
 }
 
 function basename(p) {
@@ -687,6 +703,7 @@ document.querySelector('.fav-add').addEventListener('click', () => addFavorite(a
 function renderSidebar() {
   renderFavorites();
   renderNetwork();
+  renderDrives();
 }
 
 // ---------- network (SFTP) ----------
@@ -955,6 +972,129 @@ networkList.addEventListener('contextmenu', async (e) => {
   else if (choice === 'disconnect') disconnectServer(conn);
   else if (choice === 'remove') removeServer(conn);
 });
+
+// ---------- drives ----------
+
+const drivesList = document.querySelector('.drives');
+
+const DRIVE_KIND = {
+  drive: 'Drive',
+  removable: 'Removable drive',
+  optical: 'Optical disc',
+  network: 'Network drive',
+};
+
+function driveTooltip(d) {
+  const parts = [DRIVE_KIND[d.kind] || DRIVE_KIND.drive];
+  if (d.fs) parts.push(d.fs);
+  if (d.total) parts.push(`${formatSize(d.free)} free of ${formatSize(d.total)}`);
+  if (d.readOnly) parts.push('read-only');
+  return `${d.path}\n${parts.join('  \u00B7  ')}`;
+}
+
+function renderDrives() {
+  const frag = document.createDocumentFragment();
+  if (!drives.length) {
+    const li = document.createElement('li');
+    li.className = 'empty';
+    li.textContent = 'No external drives. Plug one in and it appears here.';
+    frag.append(li);
+  }
+  drives.forEach((d, i) => {
+    const li = document.createElement('li');
+    li.dataset.index = i;
+    li.title = driveTooltip(d);
+    li.classList.toggle('current', !!activePane && isInside(activePane.path, d.path));
+
+    const name = document.createElement('span');
+    name.className = 'drv-name';
+    name.textContent = d.name;
+
+    const free = document.createElement('span');
+    free.className = 'drv-free';
+    if (d.total) free.textContent = formatSize(d.free);
+
+    li.insertAdjacentHTML('afterbegin', d.kind === 'optical' ? ICON_DISC : ICON_DRIVE);
+    li.append(name, free);
+    frag.append(li);
+  });
+  drivesList.replaceChildren(frag);
+}
+
+async function openDrive(d, pane) {
+  if (!pane) return;
+  if (!(await api.exists(d.path))) {
+    pane.setStatus(`${d.name} is no longer connected`, true);
+    refreshDrives();
+    return;
+  }
+  await pane.navigate(d.path);
+  if (activePane) activePane.list.focus();
+}
+
+async function refreshDrives() {
+  drives = await api.drives();
+  renderDrives();
+}
+
+/**
+ * Unmounts a drive so it can be pulled out safely. Panes inside it leave first, and whatever the
+ * system says if it will not let go — a file still open on the drive, usually — is shown as is.
+ */
+async function ejectDrive(d) {
+  const pane = activePane;
+  const inside = Object.values(panes).filter((p) => isInside(p.path, d.path));
+  const wasAt = inside.map((p) => p.path);
+  for (const p of inside) await p.navigate(homeDir);
+  if (pane) pane.setStatus(`Ejecting ${d.name}\u2026`);
+  try {
+    await api.driveEject(d.path);
+    if (pane) pane.setStatus(d.kind === 'optical' ? `${d.name} ejected` : `${d.name} can be unplugged safely`);
+  } catch (err) {
+    // The drive is still there, so put the panes back where the eject took them from
+    await Promise.all(inside.map((p, i) => p.navigate(wasAt[i])));
+    await alertError(`Couldn't eject ${d.name}:\n\n${cleanError(err)}`);
+  }
+  await refreshDrives();
+}
+
+/** Panes showing a drive that has just been pulled out go back home, so they are not left stranded. */
+async function leaveUnpluggedDrives(gone) {
+  for (const d of gone) {
+    for (const pane of Object.values(panes)) {
+      if (isInside(pane.path, d.path)) await pane.navigate(homeDir);
+    }
+  }
+}
+
+drivesList.addEventListener('click', (e) => {
+  const li = e.target.closest('li[data-index]');
+  if (!li) return;
+  openDrive(drives[Number(li.dataset.index)], activePane);
+});
+
+drivesList.addEventListener('contextmenu', async (e) => {
+  e.preventDefault();
+  const li = e.target.closest('li[data-index]');
+  if (!li) return;
+  const d = drives[Number(li.dataset.index)];
+  const choice = await api.popupMenu([
+    { id: 'open', label: 'Open' },
+    { id: 'openOther', label: 'Open in other pane' },
+    SEPARATOR,
+    { id: 'favorite', label: 'Add to favorites' },
+    { id: 'copyPath', label: 'Copy path' },
+    // A mapped network drive is disconnected from the desktop, not ejected here
+    ...(d.kind === 'network' ? [] : [SEPARATOR, { id: 'eject', label: d.kind === 'optical' ? 'Eject disc' : 'Eject' }]),
+  ]);
+  if (choice === 'open') openDrive(d, activePane);
+  else if (choice === 'openOther') openDrive(d, activePane && activePane.other);
+  else if (choice === 'favorite') addFavorite(activePane, d.path);
+  else if (choice === 'copyPath') api.copyText(d.path);
+  else if (choice === 'eject') ejectDrive(d);
+});
+
+document.querySelector('.drv-refresh').addEventListener('click', () => refreshDrives());
 
 // ---------- open with ----------
 
@@ -1982,6 +2122,13 @@ async function showAbout(info) {
     if (connected) onlineKeys.add(key);
     else onlineKeys.delete(key);
     renderNetwork();
+  });
+  drives = await api.drives();
+  api.onDrivesChanged((list) => {
+    const gone = drives.filter((d) => !list.some((n) => n.path === d.path));
+    drives = list;
+    renderDrives();
+    leaveUnpluggedDrives(gone);
   });
   renderSidebar();
 
