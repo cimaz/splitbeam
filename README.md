@@ -2,6 +2,9 @@
 
 A keyboard-friendly dual pane file browser built on Electron.
 
+It is meant to stay small: see [ROADMAP.md](ROADMAP.md) for what is still missing before 1.0 and
+what will deliberately never be added.
+
 ## Run
 
 ```sh
