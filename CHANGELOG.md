@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Dragging items onto the other pane now **moves** them, which is what a drag between two panes of the
+  same window is normally taken to mean. Hold Ctrl (Cmd on macOS) while dropping to copy instead.
+
 ## [0.10.0] - 2026-12-10
 
 ### Added

@@ -148,7 +148,7 @@ The same icons appear beside each path in the Sync dialog's list of changes.
 The types and their colours live in [src/renderer/fileicons.js](src/renderer/fileicons.js) and the
 `--icon-*` variables in [src/renderer/styles.css](src/renderer/styles.css).
 
-Drag items onto the other pane to copy them; hold Shift while dropping to move.
+Drag items onto the other pane to move them; hold Ctrl (Cmd on macOS) while dropping to copy instead.
 
 **Copying and moving** (F5, F6 or a drag) counts the files first and then shows a progress bar for the
 whole set — how many files and bytes of the total have arrived, and which file is being written.

@@ -289,7 +289,7 @@ class Pane {
     this.el.addEventListener('dragover', (e) => {
       if (!dragSource || dragSource.pane === this) return;
       e.preventDefault();
-      e.dataTransfer.dropEffect = e.shiftKey ? 'move' : 'copy';
+      e.dataTransfer.dropEffect = e.ctrlKey || e.metaKey ? 'copy' : 'move';
       this.el.classList.add('drop-target');
     });
     this.el.addEventListener('dragleave', (e) => {
@@ -301,7 +301,7 @@ class Pane {
       e.preventDefault();
       const { pane, paths } = dragSource;
       dragSource = null;
-      transfer(e.shiftKey ? 'move' : 'copy', pane, paths, this.path);
+      transfer(e.ctrlKey || e.metaKey ? 'copy' : 'move', pane, paths, this.path);
     });
   }
 
