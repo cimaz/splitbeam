@@ -70,7 +70,10 @@ The version shows in the window title and with `splitbeam --version`.
 3. Push with `git push --follow-tags`. The tag starts the **Release** workflow on GitHub Actions
    (`.github/workflows/release.yml`), which builds the .deb, AppImage, Windows installer and portable .exe
    and publishes a GitHub release with this version's changelog notes. It can also be run by hand from the
-   Actions tab for an existing tag.
+   Actions tab for an existing tag. If one platform's build does not run — GitHub does not always hand out
+   a hosted macOS runner before the job times out — the release is still published with the packages that
+   were built; re-running the failed build from the Actions tab adds its packages to the release already
+   there.
 4. Done. If you publish by hand instead, attach the .deb and AppImage built with `npm run dist`. Running copies of SplitBeam
    check `https://api.github.com/repos/cimaz/splitbeam/releases/latest` once at startup and offer the
    update (you can also check any time from the Menu, F1); that request is the only network traffic SplitBeam makes besides your SFTP servers.

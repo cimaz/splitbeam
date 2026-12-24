@@ -64,6 +64,12 @@ jobs:
   release:
     name: Publish release
     needs: build
+    # Publish whatever was built, rather than nothing at all: a hosted macOS runner is
+    # sometimes not handed out before the job times out, and with a plain `needs` that
+    # left the release unpublished and the previous, older one still the latest. The
+    # upload step below tops the release up, so re-running the missing build afterwards
+    # adds its packages to the release that is already there.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -82,9 +88,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          shopt -s nullglob
+          packages=(packages/*)
+          if [ ${#packages[@]} -eq 0 ]; then
+            echo "No packages were built for $TAG, so there is nothing to publish." >&2
+            exit 1
+          fi
           ls -l packages
           if gh release view "$TAG" > /dev/null 2>&1; then
-            gh release upload "$TAG" packages/* --clobber
+            gh release upload "$TAG" "${packages[@]}" --clobber
           else
-            gh release create "$TAG" packages/* --verify-tag --title "SplitBeam ${TAG#v}" --notes-file notes.md
+            gh release create "$TAG" "${packages[@]}" --verify-tag --title "SplitBeam ${TAG#v}" --notes-file notes.md
           fi
