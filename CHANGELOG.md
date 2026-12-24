@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **On macOS the space bar now opens Quick Look**, the system's own preview, instead of SplitBeam's.
+  It is the same panel the space bar opens in Finder, so the previews, the formats and the keys are the
+  ones the Mac already has — including everything SplitBeam cannot show itself, such as Pages, Numbers
+  and Keynote documents, PDFs with their pages, and HEIC pictures. Space again on the same file closes
+  the panel, as it does in Finder, and a file on a server is shown from a temporary copy that is removed
+  when the panel closes. SplitBeam's own preview stays as the fallback and says so in the status line if
+  Quick Look will not start. Linux and Windows are unchanged.
+
 ## [0.11.1] - 2026-12-25
 
 ### Fixed

@@ -84,7 +84,7 @@ The version shows in the window title and with `splitbeam --version`.
 | Enter / double-click | Open folder or file (default app) |
 | Backspace, Alt+↑ | Parent folder |
 | Alt+←/→, mouse back/forward | History back/forward |
-| Space | Preview the item under the cursor |
+| Space | Preview the item under the cursor (Quick Look on macOS) |
 | Insert, Shift+↑/↓ | Toggle selection |
 | Ctrl+click, Shift+click | Toggle / range select |
 | Ctrl+A, Esc | Select all / clear selection |
@@ -107,7 +107,15 @@ The version shows in the window title and with `splitbeam --version`.
 | Type letters | Jump to matching name |
 | Right-click, Menu key, Shift+F10 | Context menu for the item or folder (Preview, Open with, Extract here and Compress to zip on items, Open terminal on the folder) |
 
-**Preview** (Space) shows the item under the cursor without opening anything: pictures, sound and video
+**Preview** (Space) shows the item under the cursor without opening anything.
+
+On **macOS** that is Quick Look itself — the same panel the space bar opens in Finder, with the system's
+own previews and every format the Mac knows, including the ones below that SplitBeam cannot show. Space
+again on the same file closes the panel, as it does in Finder, and a file on a server is shown from a
+temporary copy. SplitBeam's own preview, described next, is the fallback for when Quick Look will not
+start.
+
+Everywhere else the preview is a panel of SplitBeam's own: pictures, sound and video
 in the formats the browser engine decodes itself (PNG, JPEG, GIF, WebP, AVIF, BMP, ICO, SVG; MP3, WAV,
 FLAC, Ogg, Opus, M4A, AAC; MP4, WebM, Ogg), and the beginning of anything that reads as text — code,
 logs, CSV, configuration, a file with no extension at all — up to 256 KB. A folder shows what it holds,

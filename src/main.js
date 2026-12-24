@@ -222,11 +222,12 @@ function registerSftpIpc() {
 }
 
 function registerPreviewIpc() {
-  ipcMain.handle('preview:formats', () => preview.formats());
+  ipcMain.handle('preview:capabilities', () => preview.capabilities());
   ipcMain.handle('preview:info', (_e, p) => preview.info(p));
   ipcMain.handle('preview:text', (_e, p) => preview.text(p));
   ipcMain.handle('preview:dir', (_e, p) => preview.dirStats(p));
   ipcMain.handle('preview:media', (_e, p) => preview.media(p));
+  ipcMain.handle('preview:native', (_e, p) => preview.native(p));
   ipcMain.handle('preview:release', () => preview.release());
 }
 

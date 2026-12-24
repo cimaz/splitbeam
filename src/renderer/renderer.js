@@ -1242,6 +1242,7 @@ const pvBody = pvDialog.querySelector('.pv-body');
 const pvMeta = pvDialog.querySelector('.pv-meta');
 
 let previewKinds = {}; // extension -> 'image' | 'audio' | 'video', as the main process lists them
+let previewNative = false; // macOS hands the space bar to Quick Look rather than to the dialog
 let previewEntry = null; // the item the dialog is showing
 let previewToken = 0; // a reply about an item the cursor has already left is dropped
 let previewMetaParts = [];
@@ -1418,9 +1419,31 @@ async function showPreview(pane, entry) {
   return previewText(pane, entry, info, stale);
 }
 
-function openPreview(pane) {
+/**
+ * Space. On macOS this is the system's Quick Look, the same panel Finder opens, so
+ * the previews and the formats are the ones the Mac already has; everywhere else,
+ * and if Quick Look will not start, it is the dialog above.
+ */
+async function openPreview(pane) {
   const entry = pane.view[pane.cursor];
   if (!entry || entry.isParent) return;
+  if (previewNative) {
+    const isRemote = isRemotePath(entry.path);
+    try {
+      if (isRemote) pane.setStatus(`Downloading ${entry.name}\u2026`);
+      await api.previewNative(entry.path);
+      if (isRemote) pane.updateStatus();
+      return;
+    } catch (err) {
+      // Quick Look is missing or would not start: say so and fall back to the dialog
+      if (isRemote) pane.updateStatus();
+      pane.setStatus(cleanError(err), true);
+    }
+  }
+  return showPreviewDialog(pane, entry);
+}
+
+function showPreviewDialog(pane, entry) {
   if (!pvDialog.open) {
     pvDialog.showModal();
     pvBody.focus(); // so the arrow keys reach the keyboard handler and Page keys scroll the body
@@ -2386,12 +2409,15 @@ async function showAbout(info) {
 
 (async function init() {
   let version;
-  [sep, homeDir, version, previewKinds] = await Promise.all([
+  let preview;
+  [sep, homeDir, version, preview] = await Promise.all([
     api.sep(),
     api.home(),
     api.version(),
-    api.previewFormats().catch(() => ({})),
+    api.previewCapabilities().catch(() => ({})),
   ]);
+  previewKinds = preview.kinds || {};
+  previewNative = !!preview.native;
   document.title = `SplitBeam ${version}`;
   const state = loadState();
   showHidden = !!state.showHidden;

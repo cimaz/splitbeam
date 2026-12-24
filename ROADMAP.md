@@ -47,8 +47,9 @@ These come up for every dual pane file browser, and SplitBeam is choosing to go 
 one would bring its own dialog, its own state and its own keys, and the app would slowly turn into
 something you have to learn:
 
-- A built-in viewer and editor. Space previews an item — a picture, a sound, a video, or the start of
-  anything that reads as text — and that is as far as it goes: no editing, no searching inside a file, no
+- A built-in viewer and editor. Space previews an item — on macOS by handing it to Quick Look, and
+  elsewhere as a picture, a sound, a video, or the start of anything that reads as text — and that is as
+  far as it goes: no editing, no searching inside a file, no
   page-by-page reader, and no formats beyond the ones the browser engine already decodes. F3 and F4 open
   the file in the application you already use for it, and that is the intended behaviour, not a
   placeholder.

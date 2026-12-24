@@ -11,10 +11,16 @@
 // text, and the rest gets its details and a pointer to F3. Files on a server are
 // previewed from a temporary copy, which is why they carry a size limit that
 // local files do not need; `release()` removes those copies.
+//
+// On macOS none of that is used: the space bar hands the file to Quick Look, the
+// panel the space bar already opens in Finder, so the system's own previews and
+// the formats it knows are what appear. The dialog stays as the fallback for when
+// Quick Look will not start.
 
 const fs = require('fs/promises');
 const { createReadStream } = require('fs');
 const { Readable } = require('stream');
+const childProcess = require('child_process');
 const os = require('os');
 const path = require('path');
 const remote = require('./sftp');
@@ -87,11 +93,15 @@ function modeString(mode) {
   return out;
 }
 
-/** The media kinds the renderer can show, as extension -> kind, so both ends agree on one list. */
-function formats() {
-  const out = {};
-  for (const [ext, { kind }] of MEDIA_BY_EXT) out[ext] = kind;
-  return out;
+/**
+ * What the renderer needs before it previews anything: the media kinds it can show,
+ * as extension -> kind so both ends agree on one list, and whether this platform
+ * hands previewing to the system instead.
+ */
+function capabilities() {
+  const kinds = {};
+  for (const [ext, { kind }] of MEDIA_BY_EXT) kinds[ext] = kind;
+  return { kinds, native: process.platform === 'darwin' };
 }
 
 /** A local path for `p`: itself, or a temporary copy of a file on a server. */
@@ -305,12 +315,63 @@ async function serve(request) {
   });
 }
 
+// ---------- macOS Quick Look ----------
+
+let panel = null; // { child, path } while the Quick Look panel is up
+
+/** Starts `qlmanage -p`, which is how a command opens the Quick Look panel. */
+function startPanel(file) {
+  return new Promise((resolve, reject) => {
+    const child = childProcess.spawn('qlmanage', ['-p', file], { stdio: 'ignore' });
+    child.once('error', () => reject(new Error('Quick Look could not be started')));
+    child.once('spawn', () => resolve(child));
+  });
+}
+
+/** Closes the panel if one is up. True when there was one. */
+function closeNative() {
+  if (!panel) return false;
+  const { child } = panel;
+  panel = null;
+  child.kill();
+  return true;
+}
+
+/**
+ * Shows `p` in Quick Look. Space again on the same file closes the panel, as it
+ * does in Finder; on a different file the panel moves to that one. Resolves to
+ * whether a panel is now up.
+ */
+async function native(p) {
+  let local;
+  try {
+    local = await localFor(p);
+  } catch (err) {
+    throw friendly(err);
+  }
+  if (panel) {
+    const again = panel.path === local;
+    closeNative();
+    if (again) return { shown: false };
+  }
+  const child = await startPanel(local);
+  panel = { child, path: local };
+  child.once('exit', () => {
+    if (panel && panel.child === child) {
+      panel = null;
+      release(); // the temporary copy a server file was shown from is no longer needed
+    }
+  });
+  return { shown: true };
+}
+
 /** Forgets what the closed dialog was allowed to read and removes any copies it downloaded. */
 async function release() {
   granted.clear();
+  closeNative();
   tempCopies.clear();
   const dirs = tempDirs.splice(0, tempDirs.length);
   await Promise.all(dirs.map((dir) => fs.rm(dir, { recursive: true, force: true }).catch(() => {})));
 }
 
-module.exports = { SCHEME, formats, info, text, dirStats, media, serve, release };
+module.exports = { SCHEME, capabilities, info, text, dirStats, media, serve, native, closeNative, release };
