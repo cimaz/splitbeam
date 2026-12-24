@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The preview dialog was drawn over the panes from the moment the window opened — empty, with no
+  backdrop, and impossible to close, since the key and the button that close it do nothing while it is
+  already shut. Its layout set `display` on the dialog itself, which overrides the `display: none` a
+  browser gives a dialog that is not open, so it was never hidden in the first place; the layout now
+  applies only while it is open. Introduced in 0.11.0.
+
 ## [0.11.0] - 2026-12-24
 
 ### Added
