@@ -1233,6 +1233,252 @@ async function pickApplication(pane, entry, recommended) {
   });
 }
 
+// ---------- preview ----------
+
+const pvDialog = document.getElementById('preview-dialog');
+const pvIcon = pvDialog.querySelector('.pv-icon');
+const pvName = pvDialog.querySelector('.pv-name');
+const pvBody = pvDialog.querySelector('.pv-body');
+const pvMeta = pvDialog.querySelector('.pv-meta');
+
+let previewKinds = {}; // extension -> 'image' | 'audio' | 'video', as the main process lists them
+let previewEntry = null; // the item the dialog is showing
+let previewToken = 0; // a reply about an item the cursor has already left is dropped
+let previewMetaParts = [];
+
+function previewExt(name) {
+  const dot = name.lastIndexOf('.');
+  return dot > 0 ? name.slice(dot + 1).toLowerCase() : '';
+}
+
+function setPreviewMeta(parts) {
+  previewMetaParts = parts.filter(Boolean);
+  pvMeta.textContent = previewMetaParts.join('  \u00B7  ');
+}
+
+function addPreviewMeta(part) {
+  setPreviewMeta([...previewMetaParts, part]);
+}
+
+/** Empties the body, stopping anything that was playing instead of leaving it detached and audible. */
+function clearPreviewBody() {
+  for (const media of pvBody.querySelectorAll('audio, video')) {
+    media.pause();
+    media.removeAttribute('src');
+    media.load();
+  }
+  pvBody.replaceChildren();
+}
+
+/** A centred message in the body, with the item's icon above it and, optionally, what F3 does. */
+function previewNote(message, { icon = null, hint = false } = {}) {
+  const note = document.createElement('div');
+  note.className = 'pv-note';
+  if (icon) {
+    const big = document.createElement('span');
+    big.className = 'pv-big';
+    big.innerHTML = icon;
+    note.append(big);
+  }
+  const text = document.createElement('p');
+  text.textContent = message;
+  note.append(text);
+  if (hint) {
+    const openHint = document.createElement('p');
+    openHint.className = 'pv-open-hint';
+    openHint.textContent = 'F3 opens it in the application you use for it.';
+    note.append(openHint);
+  }
+  clearPreviewBody();
+  pvBody.append(note);
+}
+
+/** How many items a folder holds, without going inside them. */
+async function previewFolder(entry, stale) {
+  try {
+    const { dirs, files, hidden } = await api.previewDir(entry.path);
+    if (stale()) return;
+    previewNote(`${dirs} folder${dirs === 1 ? '' : 's'}, ${files} file${files === 1 ? '' : 's'}`, {
+      icon: ICON_FOLDER,
+    });
+    if (hidden) addPreviewMeta(`${hidden} hidden`);
+  } catch (err) {
+    if (!stale()) previewNote(cleanError(err), { icon: ICON_FOLDER });
+  }
+}
+
+/** A picture, a sound or a video, streamed from the main process rather than read in here. */
+async function previewMedia(pane, entry, kind, stale) {
+  const isRemote = isRemotePath(entry.path);
+  let url;
+  try {
+    if (isRemote) pane.setStatus(`Downloading ${entry.name}\u2026`);
+    ({ url } = await api.previewMedia(entry.path));
+    if (isRemote) pane.updateStatus();
+  } catch (err) {
+    if (isRemote) pane.updateStatus();
+    if (!stale()) previewNote(cleanError(err), { icon: fileIcon(entry.name) });
+    return;
+  }
+  if (stale()) return;
+
+  if (kind === 'image') {
+    const img = document.createElement('img');
+    img.className = 'pv-image';
+    img.alt = entry.name;
+    img.addEventListener('load', () => {
+      if (!stale()) addPreviewMeta(`${img.naturalWidth} \u00D7 ${img.naturalHeight}`);
+    });
+    img.addEventListener('error', () => {
+      if (!stale()) previewNote('This picture could not be shown.', { icon: fileIcon(entry.name), hint: true });
+    });
+    img.src = url;
+    clearPreviewBody();
+    pvBody.append(img);
+    return;
+  }
+
+  const player = document.createElement(kind); // audio or video, played only when asked
+  player.className = `pv-${kind}`;
+  player.controls = true;
+  player.preload = 'metadata';
+  player.addEventListener('error', () => {
+    if (!stale()) previewNote('This file could not be played here.', { icon: fileIcon(entry.name), hint: true });
+  });
+  player.src = url;
+  clearPreviewBody();
+  pvBody.append(player);
+}
+
+/** The start of anything that reads as text; whatever does not gets its details and a pointer to F3. */
+async function previewText(pane, entry, info, stale) {
+  if (!info.size) {
+    previewNote('This file is empty.', { icon: fileIcon(entry.name) });
+    return;
+  }
+  const isRemote = isRemotePath(entry.path);
+  let result;
+  try {
+    if (isRemote) pane.setStatus(`Downloading ${entry.name}\u2026`);
+    result = await api.previewText(entry.path);
+    if (isRemote) pane.updateStatus();
+  } catch (err) {
+    if (isRemote) pane.updateStatus();
+    if (!stale()) previewNote(cleanError(err), { icon: fileIcon(entry.name) });
+    return;
+  }
+  if (stale()) return;
+
+  if (result.binary) {
+    previewNote('No preview for this kind of file.', { icon: fileIcon(entry.name), hint: true });
+    return;
+  }
+  const pre = document.createElement('pre');
+  pre.className = 'pv-text';
+  pre.textContent = result.text;
+  clearPreviewBody();
+  pvBody.append(pre);
+  if (result.truncated) addPreviewMeta(`first ${formatSize(result.shown)} shown`);
+}
+
+/** Fills the dialog for one item. Everything it asks for is dropped if the cursor moves on first. */
+async function showPreview(pane, entry) {
+  const token = ++previewToken;
+  const stale = () => token !== previewToken || !pvDialog.open;
+  previewEntry = entry;
+  pvName.textContent = entry.name;
+  pvName.title = entry.path;
+  pvIcon.innerHTML = entry.isDir ? ICON_FOLDER : fileIcon(entry.name);
+  clearPreviewBody();
+  setPreviewMeta([]);
+
+  let info;
+  try {
+    info = await api.previewInfo(entry.path);
+  } catch (err) {
+    if (!stale()) previewNote(cleanError(err), { icon: entry.isDir ? ICON_FOLDER : fileIcon(entry.name) });
+    return;
+  }
+  if (stale()) return;
+
+  setPreviewMeta([
+    info.isDir ? null : formatSize(info.size),
+    formatDate(info.mtime),
+    info.mode,
+    info.isLink ? (info.linkTarget ? `\u2192 ${info.linkTarget}` : 'symbolic link') : null,
+  ]);
+
+  if (info.broken) {
+    previewNote('This link points to something that is no longer there.', { icon: fileIcon(entry.name) });
+    return;
+  }
+  if (info.isDir) return previewFolder(entry, stale);
+  const kind = previewKinds[previewExt(entry.name)];
+  if (kind) return previewMedia(pane, entry, kind, stale);
+  return previewText(pane, entry, info, stale);
+}
+
+function openPreview(pane) {
+  const entry = pane.view[pane.cursor];
+  if (!entry || entry.isParent) return;
+  if (!pvDialog.open) {
+    pvDialog.showModal();
+    pvBody.focus(); // so the arrow keys reach the keyboard handler and Page keys scroll the body
+  }
+  return showPreview(pane, entry);
+}
+
+function closePreview() {
+  if (pvDialog.open) pvDialog.close();
+}
+
+pvDialog.addEventListener('close', () => {
+  previewToken++;
+  previewEntry = null;
+  clearPreviewBody();
+  api.previewRelease().catch(() => {});
+  if (activePane) activePane.list.focus();
+});
+
+pvDialog.querySelector('.pv-close').addEventListener('click', () => closePreview());
+
+// A click on the backdrop lands on the dialog itself, since its content covers the rest
+pvDialog.addEventListener('mousedown', (e) => {
+  if (e.target === pvDialog) closePreview();
+});
+
+/** Keys while the preview is open; true when this handled the key. */
+function previewKey(e) {
+  if (e.ctrlKey || e.metaKey || e.altKey) return false;
+  const pane = activePane;
+  switch (e.key) {
+    case ' ':
+    case 'Escape':
+      closePreview();
+      return true;
+    case 'ArrowDown':
+    case 'ArrowUp': {
+      if (!pane) return true;
+      const next = pane.cursor + (e.key === 'ArrowDown' ? 1 : -1);
+      const entry = pane.view[next];
+      if (!entry || entry.isParent) return true;
+      pane.setCursor(next);
+      showPreview(pane, entry);
+      return true;
+    }
+    case 'Enter':
+    case 'F3':
+    case 'F4': {
+      const entry = previewEntry;
+      closePreview();
+      if (pane && entry) pane.openEntry(entry);
+      return true;
+    }
+    default:
+      return false; // PageUp/PageDown, Home/End and the wheel scroll the preview itself
+  }
+}
+
 // ---------- context menus ----------
 
 const SEPARATOR = { type: 'separator' };
@@ -1264,6 +1510,7 @@ async function showItemMenu(pane, entry, pos) {
   const choice = await api.popupMenu(
     [
       { id: 'open', label: entry.isDir ? 'Open' : 'Open with default app', accelerator: 'Enter' },
+      { id: 'preview', label: 'Preview', accelerator: 'Space' },
       openWith && openWithMenu(openWith),
       isArchive && {
         id: 'extract',
@@ -1318,6 +1565,7 @@ async function showItemMenu(pane, entry, pos) {
       return copyText(pane, targets.map(basename).join('\n'), multi ? 'names' : 'name');
     case 'favorite':
       return addFavorite(pane, entry.path);
+    case 'preview':
     case 'copy':
     case 'move':
     case 'rename':
@@ -1698,6 +1946,8 @@ function runAction(action) {
       return rename(pane);
     case 'open':
       return pane.openEntry(pane.view[pane.cursor]);
+    case 'preview':
+      return openPreview(pane);
     case 'copy':
       return transfer('copy', pane, pane.targets(), pane.other.path);
     case 'move':
@@ -1923,6 +2173,11 @@ syncDelete.addEventListener('change', compareSync);
 const FKEYS = { F1: 'appmenu', F2: 'rename', F3: 'open', F4: 'open', F5: 'copy', F6: 'move', F7: 'mkdir', F8: 'trash', Delete: 'trash' };
 
 document.addEventListener('keydown', (e) => {
+  if (pvDialog.open) {
+    // The preview is modal but stays tied to the cursor, so it handles its own keys
+    if (previewKey(e)) e.preventDefault();
+    return;
+  }
   if (document.querySelector('dialog[open]') || !activePane) return;
   if (e.target instanceof HTMLInputElement) return;
   const pane = activePane;
@@ -2018,10 +2273,12 @@ document.addEventListener('keydown', (e) => {
       pane.goUp();
       break;
     case 'Insert':
-    case ' ':
       pane.toggleSelect(pane.cursor);
       pane.cursor = Math.min(pane.view.length - 1, pane.cursor + 1);
       pane.render();
+      break;
+    case ' ':
+      openPreview(pane);
       break;
     case 'Escape':
       pane.clearSelection();
@@ -2129,7 +2386,12 @@ async function showAbout(info) {
 
 (async function init() {
   let version;
-  [sep, homeDir, version] = await Promise.all([api.sep(), api.home(), api.version()]);
+  [sep, homeDir, version, previewKinds] = await Promise.all([
+    api.sep(),
+    api.home(),
+    api.version(),
+    api.previewFormats().catch(() => ({})),
+  ]);
   document.title = `SplitBeam ${version}`;
   const state = loadState();
   showHidden = !!state.showHidden;

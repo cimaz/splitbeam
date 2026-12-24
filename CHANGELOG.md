@@ -7,7 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Preview** with the space bar: a look at the item under the cursor without opening anything. Pictures,
+  sound and video appear in the dialog when they are in a format the browser engine decodes itself (PNG,
+  JPEG, GIF, WebP, AVIF, BMP, ICO and SVG; MP3, WAV, FLAC, Ogg, Opus, M4A and AAC; MP4, WebM and Ogg), and
+  anything that reads as text is shown from the beginning — code, logs, CSV, configuration, a file with no
+  extension at all — up to 256 KB, cut at a line ending. A folder says how much it holds; a file in a
+  format that cannot be shown gives its details and points at F3. The footer carries the size, the
+  modification date, the permissions, a link's target and a picture's dimensions.
+
+  With the preview open, ↑ and ↓ move to the next item and the preview follows, PgUp/PgDn and the wheel
+  scroll it, Enter opens the item in its application and Esc closes. It is also in an item's right-click
+  menu and on the key bar. A file on a server is previewed from a temporary copy, which is removed when
+  the dialog closes, and carries a 16 MB limit that local files do not need. Nothing is written, and
+  pictures, sound and video are read through a scheme of SplitBeam's own that serves only the file being
+  previewed.
+
 ### Changed
+
+- **Space now opens the preview** rather than toggling the selection. Insert still toggles it, as do
+  Shift+↑/↓ and Ctrl+click, so the only thing that changed is which key does which.
 
 - Dragging items onto the other pane now **moves** them, which is what a drag between two panes of the
   same window is normally taken to mean. Hold Ctrl (Cmd on macOS) while dropping to copy instead.

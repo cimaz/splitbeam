@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, shell, Menu, clipboard, dialog, net } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, Menu, clipboard, dialog, net, protocol } = require('electron');
 const path = require('path');
 const fs = require('fs/promises');
 const os = require('os');
@@ -9,6 +9,13 @@ const transfers = require('./transfer');
 const archive = require('./archive');
 const openWith = require('./openwith');
 const drives = require('./drives');
+const preview = require('./preview');
+
+// The preview dialog loads pictures, sound and video through this scheme rather than from file:,
+// so that the window keeps its strict content policy and only the previewed file is readable.
+protocol.registerSchemesAsPrivileged([
+  { scheme: preview.SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
+]);
 
 if (process.argv.includes('--version')) {
   console.log(`${app.getName()} ${app.getVersion()}`);
@@ -214,9 +221,19 @@ function registerSftpIpc() {
   ipcMain.handle('sftp:connected', () => remote.connectedKeys());
 }
 
+function registerPreviewIpc() {
+  ipcMain.handle('preview:formats', () => preview.formats());
+  ipcMain.handle('preview:info', (_e, p) => preview.info(p));
+  ipcMain.handle('preview:text', (_e, p) => preview.text(p));
+  ipcMain.handle('preview:dir', (_e, p) => preview.dirStats(p));
+  ipcMain.handle('preview:media', (_e, p) => preview.media(p));
+  ipcMain.handle('preview:release', () => preview.release());
+}
+
 function registerIpc() {
   registerSyncIpc();
   registerSftpIpc();
+  registerPreviewIpc();
   ipcMain.handle('drives:list', () => drives.list());
   ipcMain.handle('drives:eject', (_e, mountPath) => drives.eject(mountPath));
   ipcMain.handle('fs:list', (_e, dir) => {
@@ -390,6 +407,7 @@ app.whenReady().then(() => {
     for (const win of BrowserWindow.getAllWindows()) win.webContents.send('sftp:status', { key, connected });
   });
   registerIpc();
+  protocol.handle(preview.SCHEME, (request) => preview.serve(request));
   stopDrives = drives.watch((list) => {
     for (const win of BrowserWindow.getAllWindows()) win.webContents.send('drives:changed', list);
   });
@@ -402,6 +420,7 @@ app.whenReady().then(() => {
 app.on('before-quit', () => {
   if (stopDrives) stopDrives();
   remote.endAll();
+  preview.release();
 });
 
 app.on('window-all-closed', () => {

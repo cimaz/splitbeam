@@ -2,7 +2,10 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' splitbeam-file:; media-src 'self' splitbeam-file:"
+    />
     <title>SplitBeam</title>
     <link rel="stylesheet" href="styles.css" />
   </head>
@@ -43,6 +46,7 @@
       <button data-action="appmenu" class="appmenu-button"><kbd>F1</kbd>Menu</button>
       <button data-action="rename"><kbd>F2</kbd>Rename</button>
       <button data-action="open"><kbd>F3</kbd>Open</button>
+      <button data-action="preview"><kbd>Space</kbd>Preview</button>
       <button data-action="copy"><kbd>F5</kbd>Copy</button>
       <button data-action="move"><kbd>F6</kbd>Move</button>
       <button data-action="mkdir"><kbd>F7</kbd>New folder</button>
@@ -160,6 +164,19 @@
         <button class="ow-cancel">Cancel</button>
         <button class="ow-open primary">Open</button>
       </menu>
+    </dialog>
+
+    <dialog id="preview-dialog" class="preview-dialog">
+      <header class="pv-head">
+        <span class="pv-icon"></span>
+        <h2 class="pv-name"></h2>
+        <button class="pv-close" title="Close (Esc)">&#215;</button>
+      </header>
+      <div class="pv-body" tabindex="-1"></div>
+      <footer class="pv-foot">
+        <span class="pv-meta"></span>
+        <span class="pv-keys"><kbd>&#8593;</kbd><kbd>&#8595;</kbd> other items &#183; <kbd>Enter</kbd> open &#183; <kbd>Esc</kbd> close</span>
+      </footer>
     </dialog>
 
     <script src="fileicons.js"></script>

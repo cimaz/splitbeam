@@ -84,7 +84,8 @@ The version shows in the window title and with `splitbeam --version`.
 | Enter / double-click | Open folder or file (default app) |
 | Backspace, Alt+↑ | Parent folder |
 | Alt+←/→, mouse back/forward | History back/forward |
-| Space / Insert, Shift+↑/↓ | Toggle selection |
+| Space | Preview the item under the cursor |
+| Insert, Shift+↑/↓ | Toggle selection |
 | Ctrl+click, Shift+click | Toggle / range select |
 | Ctrl+A, Esc | Select all / clear selection |
 | F2 | Rename |
@@ -104,7 +105,16 @@ The version shows in the window title and with `splitbeam --version`.
 | Ctrl+Home | Home folder |
 | Ctrl+D | Add current folder to favorites |
 | Type letters | Jump to matching name |
-| Right-click, Menu key, Shift+F10 | Context menu for the item or folder (Open with, Extract here and Compress to zip on items, Open terminal on the folder) |
+| Right-click, Menu key, Shift+F10 | Context menu for the item or folder (Preview, Open with, Extract here and Compress to zip on items, Open terminal on the folder) |
+
+**Preview** (Space) shows the item under the cursor without opening anything: pictures, sound and video
+in the formats the browser engine decodes itself (PNG, JPEG, GIF, WebP, AVIF, BMP, ICO, SVG; MP3, WAV,
+FLAC, Ogg, Opus, M4A, AAC; MP4, WebM, Ogg), and the beginning of anything that reads as text — code,
+logs, CSV, configuration, a file with no extension at all — up to 256 KB. A folder shows what it holds,
+and anything else shows its details and leaves the opening to F3. It is a look, not a viewer: there is
+no editing, no searching and no page-by-page reader. ↑ and ↓ move to the next item with the preview
+still open, PgUp/PgDn and the wheel scroll it, Enter opens the item and Esc closes. A file on a server
+is previewed from a temporary copy, so it carries a 16 MB limit that local files do not.
 
 The **Favorites** sidebar starts with Home, Desktop, Documents and Downloads. Click one to open it in the
 active pane, use **+** (or Ctrl+D) to add the active pane's current folder, and hover a favorite to remove it with **×**. Drag favorites up or down to reorder them.

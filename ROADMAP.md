@@ -30,8 +30,11 @@ What needs covering, in rough order of how much damage a bug there would do:
   because servers have no trash. Against a local SFTP server, not a mock, where that is practical.
 - **[src/drives.js](src/drives.js)** — the parsing of each platform's mount listing, from captured
   real output on Linux, macOS and Windows.
+- **[src/preview.js](src/preview.js)** — reading only the head of a file, telling text from binary, and
+  the scheme that serves a preview: that it answers byte ranges correctly and refuses any path the open
+  dialog was not given.
 
-Of these, transfer, archive and drives are plain Node and need nothing else to run.
+Of these, transfer, archive, drives and preview are plain Node and need nothing else to run.
 [src/sync.js](src/sync.js) pulls in Electron's `shell` for `trashItem`, so it either takes that in as
 an argument or the tests stand in for it.
 
@@ -44,8 +47,11 @@ These come up for every dual pane file browser, and SplitBeam is choosing to go 
 one would bring its own dialog, its own state and its own keys, and the app would slowly turn into
 something you have to learn:
 
-- A built-in viewer and editor. F3 and F4 open the file in the application you already use for it,
-  and that is the intended behaviour, not a placeholder.
+- A built-in viewer and editor. Space previews an item — a picture, a sound, a video, or the start of
+  anything that reads as text — and that is as far as it goes: no editing, no searching inside a file, no
+  page-by-page reader, and no formats beyond the ones the browser engine already decodes. F3 and F4 open
+  the file in the application you already use for it, and that is the intended behaviour, not a
+  placeholder.
 - Searching for files by name or contents.
 - Tabs in a pane.
 - A quick filter inside a pane. Typing letters already jumps to a matching name.
